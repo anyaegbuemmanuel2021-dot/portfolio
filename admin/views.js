@@ -243,13 +243,13 @@ export function socialPostsView() {
       h('h3', {}, 'Account connections'),
       ...connectionCards,
       h('div', { class: 'notice' },
-        h('strong', {}, 'Facebook and Instagram connection setup'),
-        h('p', {}, 'Create one Meta Business app, add Facebook Login, and configure the two callback URLs below. Store the App ID and App Secret only in Render environment variables — never in browser code or GitHub.'),
+        h('strong', {}, 'Meta account connection setup'),
+        h('p', {}, 'Use your existing Meta Business app. Instagram connects through API setup with Unified Login and its own configuration ID. Register the callback URLs shown here in the matching Meta login configurations. Keep the App ID and App Secret only in Render environment variables.'),
         h('p', {}, 'Facebook callback: ' + ((data.connections || []).find(x => x.platform === 'facebook')?.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/facebook/callback')),
         h('p', {}, 'Instagram callback: ' + ((data.connections || []).find(x => x.platform === 'instagram')?.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/instagram/callback')),
-        h('p', {}, 'Render variables: META_APP_ID and META_APP_SECRET. Instagram publishing requires a Business or Creator account linked to a Facebook Page for this login method.'),
+        h('p', {}, 'Instagram Render variables: META_APP_ID, META_APP_SECRET and META_INSTAGRAM_LOGIN_CONFIG_ID. Your Instagram account must be Professional (Business or Creator) and selected as an asset in the Unified Login configuration. A Facebook Page link is not required for this Instagram flow.'),
         h('p', {}, h('a', { href: 'https://developers.facebook.com/apps/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')),
-        h('p', {}, 'Permissions requested: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish. Meta may require App Review and Advanced Access before accounts outside your app roles can connect.')),
+        h('p', {}, 'Instagram permissions: instagram_basic and instagram_content_publish. The configuration may also need business_management to expose assigned business assets. Meta may require App Review and Advanced Access for accounts outside your app roles.')),
       h('div', { class: 'row' }, ...Object.entries(totals).map(([k, v]) => h('span', { class: 'badge' }, k + ': ' + v))),
       h('p', { class: 'muted' }, li.auto_post_enabled ? 'Automatic LinkedIn publishing is ON. Newly published articles are posted to your personal profile. Drafts are never posted. Facebook and Instagram remain in the manual review outbox.' : 'Automatic LinkedIn publishing is paused. Connect your account and enable automatic posting to publish future public articles.'));
     let tiktokPrivacyOptions = [];
@@ -294,8 +294,14 @@ export function socialPostsView() {
   for (const platform of ['facebook','instagram','x','tiktok']) {
     if (params.get(platform) === 'connected') toast(platform[0].toUpperCase() + platform.slice(1) + ' account connected successfully', 'ok');
     if (params.get(platform) === 'needs_setup') toast('Facebook Page connected, but no linked Instagram Professional account was found.', 'bad');
-    if (params.get(platform) === 'error') toast(platform + ' connection failed. Check credentials, app review and callback URL.', 'bad');
-    if (params.get(platform) === 'denied') toast(platform + ' authorization was cancelled', 'bad');
+    if (params.get(platform) === 'error') {
+      const detail = params.get(platform + '_error');
+      toast(detail ? platform + ' connection failed: ' + detail : platform + ' connection failed. Check credentials, app review and callback URL.', 'bad');
+    }
+    if (params.get(platform) === 'denied') {
+      const detail = params.get(platform + '_error');
+      toast(detail ? platform + ' authorization was not completed: ' + detail : platform + ' authorization was cancelled', 'bad');
+    }
   }
   if (params.has('linkedin') || ['facebook','instagram','x','tiktok'].some(k => params.has(k))) history.replaceState(null, '', '#/social');
   load().catch(e => list.replaceChildren(h('p', { class: 'err' }, e.message)));
