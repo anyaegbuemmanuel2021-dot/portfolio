@@ -231,6 +231,7 @@ export function socialPostsView() {
       return h('div', { class: 'panel' },
         h('div', { class: 'row between' }, h('strong', {}, connection.platform[0].toUpperCase() + connection.platform.slice(1)), badge(connection.connected ? 'connected' : connection.configured ? 'ready to connect' : 'not configured')),
         h('p', { class: 'help' }, connection.note),
+        connection.last_error ? h('div', { class: 'notice error', role: 'alert' }, h('strong', {}, 'Last connection error'), h('p', {}, connection.last_error), h('p', {}, 'Correct this issue in Meta or retry the connection after updating the configuration.')) : null,
         h('p', { class: 'help' }, connection.account_name ? 'Connected account: ' + connection.account_name : (connection.connected ? 'Account authorized.' : 'Missing Render environment settings: ' + connection.missing.join(', '))),
         h('p', { class: 'help' }, 'Callback URL: ' + (connection.callback_url || 'Set provider credentials to activate the callback.')),
         h('p', { class: 'help' }, 'Required permissions: ' + connection.permissions.join(', ')),
