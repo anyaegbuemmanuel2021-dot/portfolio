@@ -146,13 +146,32 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       if (!tokenResponse.ok || !tokenData.access_token) {
         throw new Error(tokenData.error?.message || 'Meta Unified Login token exchange failed. Verify the Meta app credentials and exact Instagram callback URL.');
       }
-      const assigned = await profileFetch(
-        'https://graph.facebook.com/' + META_VERSION + '/me/assigned_instagram_accounts?fields=id,username',
-        tokenData.access_token,
-      );
-      const account = (assigned.data || []).find(item => item.id);
-      if (!account) {
-        throw new Error('No Instagram professional account was assigned by Meta. Add the Instagram account to the business portfolio and include it in the Instagram Unified Login configuration, then reconnect.');
+      let assigned;
+      try {
+        // The assigned-accounts edge is documented without query parameters.
+        // Fetch the Instagram profile separately so account discovery does not
+        // depend on Meta returning username in the edge response.
+        assigned = await profileFetch(
+          'https://graph.facebook.com/' + META_VERSION + '/me/assigned_instagram_accounts',
+          tokenData.access_token,
+        );
+      } catch (error) {
+        throw new Error('Meta login succeeded, but Instagram asset access failed: ' + error.message + '. Check that the Unified Login configuration grants instagram_basic and includes your Instagram account under Assets.');
+      }
+      const accountRef = (assigned.data || []).find(item => item.id);
+      if (!accountRef) {
+        throw new Error('Meta login succeeded, but no Instagram account was shared with this app. Edit the Unified Login configuration, select your Instagram Professional account under Assets, save it, and reconnect.');
+      }
+      let account = accountRef;
+      if (!account.username) {
+        try {
+          account = await profileFetch(
+            'https://graph.facebook.com/' + META_VERSION + '/' + encodeURIComponent(accountRef.id) + '?fields=id,username',
+            tokenData.access_token,
+          );
+        } catch (error) {
+          throw new Error('Meta shared your Instagram account, but the profile could not be read: ' + error.message + '. Check instagram_basic access for this configuration.');
+        }
       }
       await set('instagram', 'access_token_enc', security.encrypt(tokenData.access_token));
       await set('instagram', 'account_id', String(account.id));
