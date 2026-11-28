@@ -54,9 +54,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
       } else {
         let status = { platform, configured: false, connected: false };
         try { if (oauth) status = await oauth.status(platform); }
-        catch { status = { platform, configured: Boolean(platform === 'facebook' || platform === 'instagram' ? process.env.META_APP_ID && process.env.META_APP_SECRET : platform === 'x' ? process.env.X_CLIENT_ID && process.env.X_CLIENT_SECRET : process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET), connected: false, unavailable: true }; }
+        catch { status = { platform, configured: Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET && (platform === 'facebook' ? process.env.META_FACEBOOK_LOGIN_CONFIG_ID : platform === 'instagram' ? (process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID) : true) || platform === 'x' && process.env.X_CLIENT_ID && process.env.X_CLIENT_SECRET || platform === 'tiktok' && process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET), connected: false, unavailable: true }; }
         const d = descriptions[platform];
-        rows.push({ ...status, missing: !status.configured ? [platform === 'facebook' || platform === 'instagram' ? 'META_APP_ID / META_APP_SECRET' : platform === 'x' ? 'X_CLIENT_ID / X_CLIENT_SECRET' : 'TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET'] : (status.connected ? [] : ['Complete account authorization']), permissions: d.permissions, note: d.note });
+        rows.push({ ...status, missing: !status.configured ? [platform === 'facebook' ? 'META_APP_ID / META_APP_SECRET / META_FACEBOOK_LOGIN_CONFIG_ID' : platform === 'instagram' ? 'META_APP_ID / META_APP_SECRET / META_INSTAGRAM_LOGIN_CONFIG_ID' : platform === 'x' ? 'X_CLIENT_ID / X_CLIENT_SECRET' : 'TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET'] : (status.connected ? [] : ['Complete account authorization']), permissions: d.permissions, note: d.note });
       }
     }
     return rows;
