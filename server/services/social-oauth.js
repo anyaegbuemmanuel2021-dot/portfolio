@@ -34,7 +34,12 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
   );
   const remove = async provider => db.query("DELETE FROM site_settings WHERE key LIKE $1", ['social_oauth_' + provider + '_%']);
   const instagramApiHost = async () => (await get('instagram', 'api_host')) || 'https://graph.instagram.com';
-  const configured = p => Boolean(process.env[providerKeys[p].id] && process.env[providerKeys[p].secret]);
+  const configured = p => {
+    if (!providerKeys[p] || !process.env[providerKeys[p].id] || !process.env[providerKeys[p].secret]) return false;
+    if (p === 'facebook') return Boolean(process.env.META_FACEBOOK_LOGIN_CONFIG_ID);
+    if (p === 'instagram') return Boolean(process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID);
+    return true;
+  };
   const exchange = async (url, body, headers = {}) => {
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body), signal: AbortSignal.timeout(20000) });
     const data = await safeJson(response);
