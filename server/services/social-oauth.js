@@ -69,31 +69,16 @@ export function socialOAuthService(db) {
       if (!loginConfigId) throw new HttpError(503, 'Facebook Login for Business configuration is missing. Add META_FACEBOOK_LOGIN_CONFIG_ID in Render.');
       url.search = new URLSearchParams({ client_id: clientId, redirect_uri: callbacks.facebook, state, response_type: 'code', config_id: loginConfigId }).toString();
     } else if (provider === 'instagram') {
-      // New Meta apps use Instagram API Unified Login (Facebook Login for Business).
-      // Keep the legacy Instagram Login path available for older apps without a config ID.
-      const unifiedConfigId = process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID;
-      if (unifiedConfigId) {
-        url = new URL('https://www.facebook.com/dialog/oauth');
-        url.search = new URLSearchParams({
-          client_id: clientId,
-          config_id: unifiedConfigId,
-          display: 'popup',
-          override_default_response_type: 'true',
-          redirect_uri: callbacks.instagram,
-          response_type: 'code',
-          state,
-          prompt: 'login',
-        }).toString();
-      } else {
-        url = new URL('https://www.instagram.com/oauth/authorize');
-        url.search = new URLSearchParams({
-          client_id: clientId,
-          redirect_uri: callbacks.instagram,
-          response_type: 'code',
-          scope: 'instagram_business_basic,instagram_business_content_publish',
-          state,
-        }).toString();
-      }
+      // Use Instagram Login directly. This is the Page-free Instagram API flow.
+      // Do not route this through Facebook Login for Business configuration IDs.
+      url = new URL('https://www.instagram.com/oauth/authorize');
+      url.search = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: callbacks.instagram,
+        response_type: 'code',
+        scope: 'instagram_business_basic,instagram_business_content_publish',
+        state,
+      }).toString();
     } else if (provider === 'x') {
       url = new URL('https://twitter.com/i/oauth2/authorize');
       url.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: callbacks.x, scope: 'users.read tweet.read tweet.write offline.access', state, code_challenge: challenge, code_challenge_method: 'S256' }).toString();
@@ -129,36 +114,7 @@ export function socialOAuthService(db) {
       return { connected: true, account_name: page.name };
     }
     if (provider === 'instagram') {
-      const unifiedConfigId = process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID;
-      if (unifiedConfigId) {
-        // Unified Login returns a Meta business integration token on graph.facebook.com.
-        const tokenData = await exchange('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token', {
-          client_id: clientId,
-          client_secret: secret,
-          redirect_uri: callbacks.instagram,
-          code,
-        });
-        if (!tokenData.access_token) throw new Error('Meta did not return an access token for Instagram Unified Login.');
-        const token = tokenData.access_token;
-        let accounts;
-        try {
-          accounts = await profileFetch('https://graph.facebook.com/' + META_VERSION + '/me/assigned_instagram_accounts?fields=id,username&limit=100', token);
-        } catch (error) {
-          throw new Error('Meta login succeeded, but Instagram asset discovery failed. In the Unified Login configuration, assign your Creator account as an Instagram asset and grant the required Instagram permissions. Details: ' + error.message);
-        }
-        const account = (accounts.data || []).find(item => item.id);
-        if (!account) {
-          throw new Error('Meta login succeeded, but no Instagram account was shared with this app. Check the Unified Login configuration and make sure your Creator account is selected as an Instagram asset.');
-        }
-        await set('instagram', 'access_token_enc', security.encrypt(token));
-        await set('instagram', 'account_id', String(account.id));
-        await set('instagram', 'account_name', String(account.username || 'Instagram Professional account'));
-        await set('instagram', 'api_host', 'https://graph.facebook.com');
-        await set('instagram', 'expires_at', Number(tokenData.expires_in) > 0 ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : '');
-        return { connected: true, account_name: account.username || null };
-      }
-
-      // Legacy Instagram Login remains available for apps created before Unified Login.
+      // Instagram Login exchanges directly with Instagram and does not require a Facebook Page.
       const tokenData = await exchange('https://api.instagram.com/oauth/access_token', {
         client_id: clientId,
         client_secret: secret,
