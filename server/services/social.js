@@ -47,10 +47,14 @@ export function socialService(db, { linkedin, oauth } = {}) {
     const rows = [];
     for (const platform of ['facebook', 'instagram', 'linkedin', 'x', 'tiktok']) {
       if (platform === 'linkedin') {
-        const li = linkedin ? await linkedin.status() : { connected: false, configured: false };
+        let li = { connected: false, configured: false };
+        try { if (linkedin) li = await linkedin.status(); }
+        catch { li = { connected: false, configured: Boolean(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET), unavailable: true }; }
         rows.push({ platform, configured: li.configured, connected: li.connected, missing: li.configured ? (li.connected ? [] : ['Complete LinkedIn authorization']) : ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], permissions: ['w_member_social', 'openid', 'profile'], note: 'Personal LinkedIn profile publishing. Existing LinkedIn OAuth connection is preserved.', account_name: li.member_name || null, callback_url: li.callback_url });
       } else {
-        const status = oauth ? await oauth.status(platform) : { platform, configured: false, connected: false };
+        let status = { platform, configured: false, connected: false };
+        try { if (oauth) status = await oauth.status(platform); }
+        catch { status = { platform, configured: Boolean(platform === 'facebook' || platform === 'instagram' ? process.env.META_APP_ID && process.env.META_APP_SECRET : platform === 'x' ? process.env.X_CLIENT_ID && process.env.X_CLIENT_SECRET : process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET), connected: false, unavailable: true }; }
         const d = descriptions[platform];
         rows.push({ ...status, missing: !status.configured ? [platform === 'facebook' || platform === 'instagram' ? 'META_APP_ID / META_APP_SECRET' : platform === 'x' ? 'X_CLIENT_ID / X_CLIENT_SECRET' : 'TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET'] : (status.connected ? [] : ['Complete account authorization']), permissions: d.permissions, note: d.note });
       }
@@ -125,7 +129,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
     async summary() {
       const rows = (await db.query('SELECT platform,status,COUNT(*) AS count FROM social_posts GROUP BY platform,status ORDER BY platform,status')).rows;
       const connectionRows = await connections();
-      const li = linkedin ? await linkedin.status() : { connected: false, auto_post_enabled: false };
+      let li = { connected: false, auto_post_enabled: false };
+      try { if (linkedin) li = await linkedin.status(); }
+      catch { li = { connected: false, auto_post_enabled: false, unavailable: true }; }
       return { platforms, rows, connections: connectionRows, linkedin: li, automatic_delivery: Boolean(li.connected && li.auto_post_enabled), note: 'LinkedIn publishes article text, its link and the article featured image (when present) after an article is made public. Other social platforms remain in the review outbox.' };
     }
   };
