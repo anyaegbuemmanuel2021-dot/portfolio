@@ -132,6 +132,16 @@ test('Instagram Unified Login exchanges the code and stores the assigned account
   }
 });
 
+test('Disconnecting Facebook preserves the separately authorized Instagram account', async () => {
+  const db = memoryDb();
+  db.rows.set('social_oauth_instagram_account_id', '17841400000000000');
+  db.rows.set('social_oauth_instagram_access_token_enc', 'encrypted-instagram-token');
+  const oauth = socialOAuthService(db);
+  await oauth.disconnect('facebook');
+  assert.equal(db.rows.get('social_oauth_instagram_account_id'), '17841400000000000');
+  assert.equal(db.rows.get('social_oauth_instagram_access_token_enc'), 'encrypted-instagram-token');
+});
+
 test('Facebook still requires its own Pages Login configuration', async () => {
   const keys = ['META_APP_ID', 'META_APP_SECRET', 'META_LOGIN_CONFIG_ID', 'META_FACEBOOK_LOGIN_CONFIG_ID'];
   const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
