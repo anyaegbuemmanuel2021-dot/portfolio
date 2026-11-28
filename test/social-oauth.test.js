@@ -81,6 +81,7 @@ test('Instagram requires a Unified Login configuration and never silently falls 
   delete process.env.META_INSTAGRAM_LOGIN_CONFIG_ID;
   try {
     const oauth = socialOAuthService(memoryDb());
+    assert.equal((await oauth.status('instagram')).configured, false);
     await assert.rejects(() => oauth.start('instagram'), /META_INSTAGRAM_LOGIN_CONFIG_ID/);
   } finally {
     for (const [key, value] of Object.entries(old)) {
