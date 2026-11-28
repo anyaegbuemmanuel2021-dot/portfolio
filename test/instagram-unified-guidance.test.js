@@ -13,5 +13,5 @@ test('Instagram Unified Login setup does not require a Facebook Page or ad accou
   assert.match(oauth, /existing Instagram Professional account as the required asset/);
   assert.match(admin, /A Facebook Page is not required for Instagram/);
   assert.match(admin, /Do not create or select a Facebook Page or ad account for Instagram/);
-  assert.match(admin, /Facebook publishing is separate and optional/);
+  assert.match(admin, /Facebook publishing is a separate, optional connection/);
 });
