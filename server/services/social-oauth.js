@@ -61,7 +61,15 @@ export function socialOAuthService(db) {
     const clientId = process.env[providerKeys[provider].id];
     const verifier = randomBytes(48).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const state = await security.createState(provider, { verifier, redirectUri: callbacks[provider] });
+    const instagramLoginConfigId = process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID;
+    if (provider === 'instagram' && !instagramLoginConfigId) {
+      throw new HttpError(503, 'Instagram Unified Login is not configured. Add META_INSTAGRAM_LOGIN_CONFIG_ID in the Render environment using the configuration ID from Meta > Instagram > API setup with Unified Login.');
+    }
+    const state = await security.createState(provider, {
+      verifier,
+      redirectUri: callbacks[provider],
+      ...(provider === 'instagram' ? { mode: 'unified' } : {}),
+    });
     let url;
     if (provider === 'facebook') {
       url = new URL('https://www.facebook.com/' + META_VERSION + '/dialog/oauth');
@@ -69,14 +77,15 @@ export function socialOAuthService(db) {
       if (!loginConfigId) throw new HttpError(503, 'Facebook Login for Business configuration is missing. Add META_FACEBOOK_LOGIN_CONFIG_ID in Render.');
       url.search = new URLSearchParams({ client_id: clientId, redirect_uri: callbacks.facebook, state, response_type: 'code', config_id: loginConfigId }).toString();
     } else if (provider === 'instagram') {
-      // Use Instagram Login directly. This is the Page-free Instagram API flow.
-      // Do not route this through Facebook Login for Business configuration IDs.
-      url = new URL('https://www.instagram.com/oauth/authorize');
+      // New Meta apps use Instagram API with Unified Login (Facebook Login for Business).
+      // The configuration contains the granted permissions, so do not send a scope list.
+      url = new URL('https://www.facebook.com/' + META_VERSION + '/dialog/oauth');
       url.search = new URLSearchParams({
         client_id: clientId,
         redirect_uri: callbacks.instagram,
         response_type: 'code',
-        scope: 'instagram_business_basic,instagram_business_content_publish',
+        config_id: instagramLoginConfigId,
+        override_default_response_type: 'true',
         state,
       }).toString();
     } else if (provider === 'x') {
@@ -114,31 +123,36 @@ export function socialOAuthService(db) {
       return { connected: true, account_name: page.name };
     }
     if (provider === 'instagram') {
-      // Instagram Login exchanges directly with Instagram and does not require a Facebook Page.
-      const tokenData = await exchange('https://api.instagram.com/oauth/access_token', {
+      if (stateData.mode !== 'unified') {
+        throw new Error('This Instagram connection was started with an unsupported login mode. Start the connection again.');
+      }
+      // Unified Login exchanges the authorization code with Meta Graph and returns
+      // the Instagram assets assigned to the business integration configuration.
+      const tokenResponse = await fetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
         client_id: clientId,
         client_secret: secret,
-        grant_type: 'authorization_code',
         redirect_uri: callbacks.instagram,
         code,
-      });
-      if (!tokenData.access_token) throw new Error('Instagram did not return an access token.');
-      const longTokenResponse = await fetch('https://graph.instagram.com/access_token?' + new URLSearchParams({
-        grant_type: 'ig_exchange_token',
-        client_secret: secret,
-        access_token: tokenData.access_token,
-      }), { signal: AbortSignal.timeout(15000) });
-      const longToken = await safeJson(longTokenResponse);
-      if (!longTokenResponse.ok || !longToken.access_token) throw new Error(longToken.error?.message || 'Instagram long-lived token exchange failed.');
-      const profile = await profileFetch('https://graph.instagram.com/' + META_VERSION + '/me?fields=user_id,username', longToken.access_token);
-      const accountId = profile.user_id || profile.id;
-      if (!accountId) throw new Error('Instagram did not return a professional account ID.');
-      await set('instagram', 'access_token_enc', security.encrypt(longToken.access_token));
-      await set('instagram', 'account_id', String(accountId));
-      await set('instagram', 'account_name', String(profile.username || 'Instagram Professional account'));
-      await set('instagram', 'api_host', 'https://graph.instagram.com');
-      await set('instagram', 'expires_at', longToken.expires_in ? new Date(Date.now() + Number(longToken.expires_in) * 1000).toISOString() : '');
-      return { connected: true, account_name: profile.username || null };
+      }), { signal: AbortSignal.timeout(20000) });
+      const tokenData = await safeJson(tokenResponse);
+      if (!tokenResponse.ok || !tokenData.access_token) {
+        throw new Error(tokenData.error?.message || 'Meta Unified Login token exchange failed. Verify the Meta app credentials and exact Instagram callback URL.');
+      }
+      const assigned = await profileFetch(
+        'https://graph.facebook.com/' + META_VERSION + '/me/assigned_instagram_accounts?fields=id,username',
+        tokenData.access_token,
+      );
+      const account = (assigned.data || []).find(item => item.id);
+      if (!account) {
+        throw new Error('No Instagram professional account was assigned by Meta. Add the Instagram account to the business portfolio and include it in the Instagram Unified Login configuration, then reconnect.');
+      }
+      await set('instagram', 'access_token_enc', security.encrypt(tokenData.access_token));
+      await set('instagram', 'account_id', String(account.id));
+      await set('instagram', 'account_name', String(account.username || 'Instagram Professional account'));
+      await set('instagram', 'api_host', 'https://graph.facebook.com');
+      await set('instagram', 'auth_mode', 'unified');
+      await set('instagram', 'expires_at', tokenData.expires_in ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : '');
+      return { connected: true, account_name: account.username || null };
     }
     if (provider === 'x') {
       const tokenData = await exchange('https://api.x.com/2/oauth2/token', {
@@ -189,7 +203,7 @@ export function socialOAuthService(db) {
     }
     return security.decrypt(encrypted);
   }
-  async function disconnect(provider) { if (!providerKeys[provider]) throw new HttpError(404, 'Unknown social provider'); await remove(provider); if (provider === 'facebook') await remove('instagram'); return { disconnected: true }; }
+  async function disconnect(provider) { if (!providerKeys[provider]) throw new HttpError(404, 'Unknown social provider'); await remove(provider); return { disconnected: true }; }
 
   async function creatorInfo() {
     const token = await accessToken('tiktok');
