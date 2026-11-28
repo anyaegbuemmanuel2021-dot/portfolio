@@ -26,3 +26,26 @@ test('social integrations never report a connection merely because legacy static
     }
   }
 });
+
+
+test('social connection inventory degrades gracefully when a provider status lookup times out', async () => {
+  const linkedin = { status: async () => { throw new Error('database connection timeout'); } };
+  const oauth = { status: async platform => {
+    if (platform === 'instagram') throw new Error('database connection timeout');
+    return { platform, configured: false, connected: false };
+  } };
+  const social = socialService({ query: async () => ({ rows: [] }) }, { linkedin, oauth });
+  const connections = await social.connections();
+  assert.equal(connections.length, 5);
+  assert.equal(connections.find(item => item.platform === 'instagram').unavailable, true);
+  assert.equal(connections.find(item => item.platform === 'linkedin').unavailable, true);
+  assert.equal(connections.find(item => item.platform === 'facebook').connected, false);
+});
+
+test('social summary remains available when LinkedIn status lookup times out', async () => {
+  const linkedin = { status: async () => { throw new Error('database connection timeout'); } };
+  const social = socialService({ query: async () => ({ rows: [] }) }, { linkedin });
+  const summary = await social.summary();
+  assert.equal(summary.linkedin.unavailable, true);
+  assert.equal(summary.automatic_delivery, false);
+});
