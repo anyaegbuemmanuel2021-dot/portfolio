@@ -115,19 +115,38 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         client_id: clientId, client_secret: secret, redirect_uri: callbacks.facebook, code,
       }), { signal: AbortSignal.timeout(20000) });
       const tokenData = await safeJson(tokenResponse);
-      if (!tokenResponse.ok || !tokenData.access_token) throw new Error('Meta authorization-code exchange failed. Verify the app credentials and exact callback URL.');
-      const longToken = await safeJson(await fetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
-        grant_type: 'fb_exchange_token', client_id: clientId, client_secret: secret, fb_exchange_token: tokenData.access_token,
-      }), { signal: AbortSignal.timeout(15000) }));
+      if (!tokenResponse.ok || !tokenData.access_token) {
+        throw new Error(tokenData.error?.message || 'Meta Facebook authorization-code exchange failed. Check the Facebook Login for Business configuration and exact callback URL.');
+      }
+
+      // User-token configurations can be exchanged for a longer-lived token.
+      // System-user configurations may not support this exchange; keep the
+      // valid token returned by the configured login flow in that case.
+      let longToken = {};
+      try {
+        const longResponse = await fetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
+          grant_type: 'fb_exchange_token', client_id: clientId, client_secret: secret, fb_exchange_token: tokenData.access_token,
+        }), { signal: AbortSignal.timeout(15000) });
+        longToken = await safeJson(longResponse);
+      } catch { /* Keep the token from the successful login response. */ }
       const userToken = longToken.access_token || tokenData.access_token;
-      const pages = await profileFetch('https://graph.facebook.com/' + META_VERSION + '/me/accounts?fields=id,name,access_token&limit=100', userToken);
-      const page = (pages.data || []).find(p => p.id && p.access_token);
-      if (!page) throw new Error('No Facebook Page was found. Add your profile as an administrator of a Facebook Page and try again.');
+
+      const pages = await profileFetch(
+        'https://graph.facebook.com/' + META_VERSION + '/me/accounts?fields=id,name,access_token,tasks&limit=100',
+        userToken,
+      );
+      const page = (pages.data || []).find(p => p.id && p.access_token
+        && (!Array.isArray(p.tasks) || p.tasks.some(task => ['CREATE_CONTENT', 'MANAGE'].includes(task))));
+      if (!page) {
+        throw new Error('Facebook login succeeded, but Meta returned no Page that this account can publish to. Configure this Facebook Login for Business flow with a USER access token and pages_show_list, pages_read_engagement and pages_manage_posts; add your Facebook Page as an asset and give your profile CREATE_CONTENT or MANAGE access, then reconnect.');
+      }
       await set('facebook', 'access_token_enc', security.encrypt(page.access_token));
       await set('facebook', 'account_id', String(page.id));
       await set('facebook', 'account_name', String(page.name || 'Facebook Page'));
-      await set('facebook', 'expires_at', longToken.expires_in ? new Date(Date.now() + Number(longToken.expires_in) * 1000).toISOString() : '');
+      const expiresIn = longToken.expires_in || tokenData.expires_in;
+      await set('facebook', 'expires_at', expiresIn ? new Date(Date.now() + Number(expiresIn) * 1000).toISOString() : '');
       await set('facebook', 'user_token_enc', security.encrypt(userToken));
+      await set('facebook', 'token_type', String(longToken.access_token ? 'long_lived_user' : (tokenData.token_type || 'provider_issued')));
       return { connected: true, account_name: page.name };
     }
     if (provider === 'instagram') {
@@ -160,7 +179,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       }
       const accountRef = (assigned.data || []).find(item => item.id);
       if (!accountRef) {
-        throw new Error('Meta login succeeded, but no Instagram account was shared with this app. Edit the Unified Login configuration, select your Instagram Professional account under Assets, save it, and reconnect.');
+        throw new Error('Meta sign-in completed, but no Instagram professional account was assigned to the token. In Facebook Login for Business > Configurations, edit this same Instagram Unified Login configuration and include the business_management permission (and public_profile access where required), keep instagram_basic and instagram_content_publish, select the Instagram account as an asset, save, and reconnect with the Facebook profile that administers that Business Portfolio.');
       }
       let account = accountRef;
       if (!account.username) {
