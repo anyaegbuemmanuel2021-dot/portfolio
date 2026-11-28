@@ -61,14 +61,19 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     await set(provider, 'account_name', String(profile.name || profile.username || profile.display_name || ''));
   }
   async function start(provider) {
-    if (!providerKeys[provider] || !configured(provider)) throw new HttpError(503, 'Add the ' + (providerKeys[provider]?.id || 'provider') + ' and secret to the Render environment before connecting.');
+    if (!providerKeys[provider]) throw new HttpError(404, 'Unknown social provider');
     const clientId = process.env[providerKeys[provider].id];
+    const secret = process.env[providerKeys[provider].secret];
+    if (!clientId || !secret) throw new HttpError(503, 'Add the ' + providerKeys[provider].id + ' and ' + providerKeys[provider].secret + ' to the Render environment before connecting.');
+    if (provider === 'instagram' && !(process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID)) {
+      throw new HttpError(503, 'Instagram Unified Login is not configured. Add META_INSTAGRAM_LOGIN_CONFIG_ID in Render using the configuration ID from Meta > Instagram > API setup with Unified Login.');
+    }
+    if (provider === 'facebook' && !process.env.META_FACEBOOK_LOGIN_CONFIG_ID) {
+      throw new HttpError(503, 'Facebook Login for Business configuration is missing. Add META_FACEBOOK_LOGIN_CONFIG_ID in Render.');
+    }
     const verifier = randomBytes(48).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const instagramLoginConfigId = process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID;
-    if (provider === 'instagram' && !instagramLoginConfigId) {
-      throw new HttpError(503, 'Instagram Unified Login is not configured. Add META_INSTAGRAM_LOGIN_CONFIG_ID in the Render environment using the configuration ID from Meta > Instagram > API setup with Unified Login.');
-    }
     const state = await security.createState(provider, {
       verifier,
       redirectUri: callbacks[provider],
@@ -78,7 +83,6 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     if (provider === 'facebook') {
       url = new URL('https://www.facebook.com/' + META_VERSION + '/dialog/oauth');
       const loginConfigId = process.env.META_FACEBOOK_LOGIN_CONFIG_ID;
-      if (!loginConfigId) throw new HttpError(503, 'Facebook Login for Business configuration is missing. Add META_FACEBOOK_LOGIN_CONFIG_ID in Render.');
       url.search = new URLSearchParams({ client_id: clientId, redirect_uri: callbacks.facebook, state, response_type: 'code', config_id: loginConfigId }).toString();
     } else if (provider === 'instagram') {
       // New Meta apps use Instagram API with Unified Login (Facebook Login for Business).
