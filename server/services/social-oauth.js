@@ -66,7 +66,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const secret = process.env[providerKeys[provider].secret];
     if (!clientId || !secret) throw new HttpError(503, 'Add the ' + providerKeys[provider].id + ' and ' + providerKeys[provider].secret + ' to the Render environment before connecting.');
     if (provider === 'instagram' && !(process.env.META_INSTAGRAM_LOGIN_CONFIG_ID || process.env.META_LOGIN_CONFIG_ID)) {
-      throw new HttpError(503, 'Instagram Unified Login is not configured. Add META_INSTAGRAM_LOGIN_CONFIG_ID in Render using the configuration ID from Meta > Instagram > API setup with Unified Login.');
+      throw new HttpError(503, 'Instagram Unified Login is not configured. Add the Instagram-only Facebook Login for Business configuration ID as META_INSTAGRAM_LOGIN_CONFIG_ID in Render. Do not reuse the Facebook Pages configuration.');
     }
     if (provider === 'facebook' && !process.env.META_FACEBOOK_LOGIN_CONFIG_ID) {
       throw new HttpError(503, 'Facebook Login for Business configuration is missing. Add META_FACEBOOK_LOGIN_CONFIG_ID in Render.');
@@ -181,11 +181,11 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
           tokenData.access_token,
         );
       } catch (error) {
-        throw new Error('Meta login succeeded, but Instagram asset access failed: ' + error.message + '. Check that the Unified Login configuration grants instagram_basic and includes your Instagram account under Assets.');
+        throw new Error('Meta sign-in completed, but Instagram account access failed: ' + error.message + '. Check that the Instagram-only configuration uses a System-user access token, grants business_management and instagram_basic, and shares your existing Instagram Professional account as an asset. A Facebook Page and ad account are not required for Instagram.');
       }
       const accountRef = (assigned.data || []).find(item => item.id);
       if (!accountRef) {
-        throw new Error('Meta sign-in completed, but no Instagram professional account was assigned to the token. In Facebook Login for Business > Configurations, edit this same Instagram Unified Login configuration and include the business_management permission (and public_profile access where required), keep instagram_basic and instagram_content_publish, select the Instagram account as an asset, save, and reconnect with the Facebook profile that administers that Business Portfolio.');
+        throw new Error('Meta sign-in completed, but no Instagram Professional account was returned. In Facebook Login for Business > Configurations, edit the Instagram-only configuration and choose System-user access token (the User access token option cannot attach business assets). Share your existing Instagram Professional account as the required asset; do not create or select a Facebook Page or ad account. Grant business_management, instagram_basic and instagram_content_publish, confirm the Instagram account belongs to the same Business Portfolio, then reconnect. A Facebook Page is not required for Instagram.');
       }
       let account = accountRef;
       if (!account.username) {
