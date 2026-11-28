@@ -230,7 +230,8 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider)) {
       try { await accessToken(provider); return status(provider, true); } catch { /* Keep the expired state visible; reconnect remains available. */ }
     }
-    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider] };
+    const lastError = await get(provider, 'last_error');
+    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider], last_error: lastError || null };
   }
   async function accessToken(provider) {
     const encrypted = await get(provider, 'access_token_enc');
