@@ -7,14 +7,18 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
   for (const provider of providers) {
     app.get('/api/integrations/' + provider + '/connect', { auth: 'articles' }, async () => redirect(await oauth.start(provider)));
     app.get('/api/integrations/' + provider + '/callback', async ctx => {
-      if (ctx.query.error) return redirect('/admin/#/social?' + provider + '=denied');
+      if (ctx.query.error) {
+        const reason = encodeURIComponent(String(ctx.query.error_description || ctx.query.error).replace(/[\\r\\n]/g, ' ').slice(0, 320));
+        return redirect('/admin/#/social?' + provider + '=denied&' + provider + '_error=' + reason);
+      }
       try {
         if (!ctx.query.code || !ctx.query.state) throw new HttpError(400, 'Missing authorization code or state');
         const result = await oauth.complete(provider, ctx.query.code, ctx.query.state);
         return redirect('/admin/#/social?' + provider + (result.connected ? '=connected' : '=needs_setup'));
       } catch (error) {
-        console.error(provider + ' OAuth callback failed:', error.message);
-        return redirect('/admin/#/social?' + provider + '=error');
+        const reason = String(error.message || 'Provider authorization failed').replace(/[\\r\\n]/g, ' ').slice(0, 320);
+        console.error(provider + ' OAuth callback failed:', reason);
+        return redirect('/admin/#/social?' + provider + '=error&' + provider + '_error=' + encodeURIComponent(reason));
       }
     });
     app.get('/api/integrations/' + provider + '/status', { auth: 'articles' }, () => oauth.status(provider));
