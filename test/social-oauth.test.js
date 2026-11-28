@@ -162,6 +162,8 @@ test('Facebook still requires its own Pages Login configuration', async () => {
     const oauth = socialOAuthService(memoryDb());
     const facebook = new URL(await oauth.start('facebook'));
     assert.equal(facebook.searchParams.get('config_id'), 'facebook-pages-config');
+    assert.equal(facebook.searchParams.get('override_default_response_type'), 'true');
+    assert.equal(facebook.searchParams.get('response_type'), 'code');
     assert.ok(facebook.searchParams.get('redirect_uri').endsWith('/api/integrations/facebook/callback'));
   } finally {
     for (const [key, value] of Object.entries(old)) {
