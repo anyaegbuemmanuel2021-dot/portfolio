@@ -186,3 +186,37 @@ test('Facebook refuses to reuse the Instagram-only configuration when no Pages c
     }
   }
 });
+
+test('Instagram Unified Login explains missing business_management access when no account assets are returned', async () => {
+  const keys = ['META_APP_ID', 'META_APP_SECRET', 'META_INSTAGRAM_LOGIN_CONFIG_ID'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  process.env.META_APP_ID = 'meta-test-client';
+  process.env.META_APP_SECRET = 'meta-test-secret';
+  process.env.META_INSTAGRAM_LOGIN_CONFIG_ID = 'instagram-unified-config';
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/oauth/access_token')) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 'unified-test-token' }) };
+    }
+    if (url.pathname.endsWith('/me/assigned_instagram_accounts')) {
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    }
+    throw new Error('Unexpected provider request: ' + url.href);
+  };
+  try {
+    const db = memoryDb();
+    const security = oauthSecurity(db, { secret: 'portfolio-oauth-unified-login-test-secret-2026' });
+    const oauth = socialOAuthService(db, { security });
+    const startUrl = new URL(await oauth.start('instagram'));
+    await assert.rejects(
+      () => oauth.complete('instagram', 'test-auth-code', startUrl.searchParams.get('state')),
+      /business_management/,
+    );
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
