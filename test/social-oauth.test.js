@@ -105,7 +105,12 @@ test('Instagram Unified Login exchanges the code and stores the assigned account
       return { ok: true, status: 200, json: async () => ({ access_token: 'unified-test-token', token_type: 'bearer' }) };
     }
     if (url.pathname.endsWith('/me/assigned_instagram_accounts')) {
-      return { ok: true, status: 200, json: async () => ({ data: [{ id: '17841400000000000', username: 'test_creator' }] }) };
+      assert.equal(url.search, '');
+      return { ok: true, status: 200, json: async () => ({ data: [{ id: '17841400000000000' }] }) };
+    }
+    if (url.pathname.endsWith('/17841400000000000')) {
+      assert.equal(url.searchParams.get('fields'), 'id,username');
+      return { ok: true, status: 200, json: async () => ({ id: '17841400000000000', username: 'test_creator' }) };
     }
     throw new Error('Unexpected provider request: ' + url.href);
   };
@@ -116,12 +121,14 @@ test('Instagram Unified Login exchanges the code and stores the assigned account
     const startUrl = new URL(await oauth.start('instagram'));
     const result = await oauth.complete('instagram', 'test-auth-code', startUrl.searchParams.get('state'));
     assert.deepEqual(result, { connected: true, account_name: 'test_creator' });
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.equal(calls[0].url.origin, 'https://graph.facebook.com');
     assert.equal(calls[0].url.searchParams.get('client_id'), 'meta-test-client');
     assert.equal(calls[0].url.searchParams.get('redirect_uri'), startUrl.searchParams.get('redirect_uri'));
     assert.equal(calls[1].url.origin, 'https://graph.facebook.com');
     assert.equal(calls[1].init.headers.Authorization, 'Bearer unified-test-token');
+    assert.equal(calls[2].url.origin, 'https://graph.facebook.com');
+    assert.equal(calls[2].init.headers.Authorization, 'Bearer unified-test-token');
     assert.equal(db.rows.get('social_oauth_instagram_account_id'), '17841400000000000');
     assert.equal(db.rows.get('social_oauth_instagram_account_name'), 'test_creator');
     assert.equal(db.rows.get('social_oauth_instagram_api_host'), 'https://graph.facebook.com');
