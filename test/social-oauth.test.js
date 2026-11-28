@@ -220,3 +220,40 @@ test('Instagram Unified Login explains missing business_management access when n
     }
   }
 });
+
+test('Facebook Page login explains the required Page permissions and asset when no Page is returned', async () => {
+  const keys = ['META_APP_ID', 'META_APP_SECRET', 'META_FACEBOOK_LOGIN_CONFIG_ID'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  process.env.META_APP_ID = 'meta-test-client';
+  process.env.META_APP_SECRET = 'meta-test-secret';
+  process.env.META_FACEBOOK_LOGIN_CONFIG_ID = 'facebook-pages-config';
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/oauth/access_token') && url.searchParams.get('grant_type') === 'fb_exchange_token') {
+      return { ok: true, status: 200, json: async () => ({ access_token: 'long-lived-user-token', expires_in: 5184000 }) };
+    }
+    if (url.pathname.endsWith('/oauth/access_token')) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 'short-lived-user-token', expires_in: 3600 }) };
+    }
+    if (url.pathname.endsWith('/me/accounts')) {
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    }
+    throw new Error('Unexpected provider request: ' + url.href);
+  };
+  try {
+    const db = memoryDb();
+    const security = oauthSecurity(db, { secret: 'portfolio-oauth-facebook-login-test-secret-2026' });
+    const oauth = socialOAuthService(db, { security });
+    const startUrl = new URL(await oauth.start('facebook'));
+    await assert.rejects(
+      () => oauth.complete('facebook', 'test-auth-code', startUrl.searchParams.get('state')),
+      /pages_show_list.*pages_manage_posts/,
+    );
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
