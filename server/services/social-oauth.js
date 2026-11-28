@@ -25,7 +25,7 @@ const validMedia = value => {
   return url.href;
 };
 
-export function socialOAuthService(db) {
+export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
   const security = oauthSecurity(db);
   const key = (provider, name) => 'social_oauth_' + provider + '_' + name;
   const get = async (provider, name) => (await db.query('SELECT value FROM site_settings WHERE key=$1', [key(provider, name)])).rows[0]?.value ?? null;
