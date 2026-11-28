@@ -83,7 +83,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     if (provider === 'facebook') {
       url = new URL('https://www.facebook.com/' + META_VERSION + '/dialog/oauth');
       const loginConfigId = process.env.META_FACEBOOK_LOGIN_CONFIG_ID;
-      url.search = new URLSearchParams({ client_id: clientId, redirect_uri: callbacks.facebook, state, response_type: 'code', config_id: loginConfigId }).toString();
+      url.search = new URLSearchParams({ client_id: clientId, redirect_uri: callbacks.facebook, state, response_type: 'code', config_id: loginConfigId, override_default_response_type: 'true' }).toString();
     } else if (provider === 'instagram') {
       // New Meta apps use Instagram API with Unified Login (Facebook Login for Business).
       // The configuration contains the granted permissions, so do not send a scope list.
