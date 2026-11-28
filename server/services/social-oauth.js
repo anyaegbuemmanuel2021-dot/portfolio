@@ -131,12 +131,18 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       } catch { /* Keep the token from the successful login response. */ }
       const userToken = longToken.access_token || tokenData.access_token;
 
-      const pages = await profileFetch(
-        'https://graph.facebook.com/' + META_VERSION + '/me/accounts?fields=id,name,access_token,tasks&limit=100',
-        userToken,
-      );
-      const page = (pages.data || []).find(p => p.id && p.access_token
-        && (!Array.isArray(p.tasks) || p.tasks.some(task => ['CREATE_CONTENT', 'MANAGE'].includes(task))));
+      // Page tasks are not consistently returned for every Login for Business
+      // configuration. Do not reject a valid Page token solely because tasks is
+      // omitted; the granted pages_manage_posts permission is checked by Meta
+      // when publishing. Follow pagination so accounts beyond the first page work.
+      let pages = [], next = 'https://graph.facebook.com/' + META_VERSION + '/me/accounts?fields=id,name,access_token,tasks&limit=100';
+      for (let pageIndex = 0; next && pageIndex < 10; pageIndex++) {
+        const batch = await profileFetch(next, userToken);
+        pages.push(...(batch.data || []));
+        next = batch.paging?.next || null;
+      }
+      const page = pages.find(p => p.id && p.access_token
+        && (!Array.isArray(p.tasks) || p.tasks.length === 0 || p.tasks.some(task => ['CREATE_CONTENT', 'MANAGE'].includes(task))));
       if (!page) {
         throw new Error('Facebook login succeeded, but Meta returned no Page that this account can publish to. Configure this Facebook Login for Business flow with a USER access token and pages_show_list, pages_read_engagement and pages_manage_posts; add your Facebook Page as an asset and give your profile CREATE_CONTENT or MANAGE access, then reconnect.');
       }
