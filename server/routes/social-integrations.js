@@ -7,18 +7,28 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
   for (const provider of providers) {
     app.get('/api/integrations/' + provider + '/connect', { auth: 'articles' }, async () => redirect(await oauth.start(provider)));
     app.get('/api/integrations/' + provider + '/callback', async ctx => {
+      const saveOAuthError = async message => {
+        await db.query(
+          'INSERT INTO site_settings (key,value,updated_at) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=$2,updated_at=$3',
+          ['social_oauth_' + provider + '_last_error', String(message).slice(0, 700), new Date().toISOString()],
+        );
+      };
       if (ctx.query.error) {
-        const reason = encodeURIComponent(String(ctx.query.error_description || ctx.query.error).replace(/[\u0000-\u001f]/g, ' ').slice(0, 320));
-        return redirect('/admin/#/social?' + provider + '=denied&' + provider + '_error=' + reason);
+        const message = String(ctx.query.error_description || ctx.query.error).replace(/[\u0000-\u001f]/g, ' ').slice(0, 700);
+        await saveOAuthError(message);
+        console.error(provider + ' OAuth denied:', message);
+        return redirect('/admin/#/social');
       }
       try {
         if (!ctx.query.code || !ctx.query.state) throw new HttpError(400, 'Missing authorization code or state');
         const result = await oauth.complete(provider, ctx.query.code, ctx.query.state);
-        return redirect('/admin/#/social?' + provider + (result.connected ? '=connected' : '=needs_setup'));
+        await db.query('DELETE FROM site_settings WHERE key=$1', ['social_oauth_' + provider + '_last_error']);
+        return redirect('/admin/#/social');
       } catch (error) {
-        const reason = String(error.message || 'Provider authorization failed').replace(/[\u0000-\u001f]/g, ' ').slice(0, 320);
+        const reason = String(error.message || 'Provider authorization failed').replace(/[\u0000-\u001f]/g, ' ').slice(0, 700);
         console.error(provider + ' OAuth callback failed:', reason);
-        return redirect('/admin/#/social?' + provider + '=error&' + provider + '_error=' + encodeURIComponent(reason));
+        await saveOAuthError(reason);
+        return redirect('/admin/#/social');
       }
     });
     app.get('/api/integrations/' + provider + '/status', { auth: 'articles' }, () => oauth.status(provider));
