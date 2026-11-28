@@ -50,7 +50,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
         let li = { connected: false, configured: false };
         try { if (linkedin) li = await linkedin.status(); }
         catch { li = { connected: false, configured: Boolean(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET), unavailable: true }; }
-        rows.push({ platform, configured: li.configured, connected: li.connected, missing: li.configured ? (li.connected ? [] : ['Complete LinkedIn authorization']) : ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], permissions: ['w_member_social', 'openid', 'profile'], note: 'Personal LinkedIn profile publishing. Existing LinkedIn OAuth connection is preserved.', account_name: li.member_name || null, callback_url: li.callback_url });
+        rows.push({ platform, configured: li.configured, connected: li.connected, unavailable: Boolean(li.unavailable), missing: li.configured ? (li.connected ? [] : ['Complete LinkedIn authorization']) : ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], permissions: ['w_member_social', 'openid', 'profile'], note: 'Personal LinkedIn profile publishing. Existing LinkedIn OAuth connection is preserved.', account_name: li.member_name || null, callback_url: li.callback_url });
       } else {
         let status = { platform, configured: false, connected: false };
         try { if (oauth) status = await oauth.status(platform); }
