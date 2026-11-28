@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { socialOAuthService } from '../server/services/social-oauth.js';
+import { oauthSecurity } from '../server/services/oauth-security.js';
 
 function memoryDb() {
   const rows = new Map();
@@ -109,7 +110,8 @@ test('Instagram Unified Login exchanges the code and stores the assigned account
   };
   try {
     const db = memoryDb();
-    const oauth = socialOAuthService(db);
+    const security = oauthSecurity(db, { secret: 'portfolio-oauth-unified-login-test-secret-2026' });
+    const oauth = socialOAuthService(db, { security });
     const startUrl = new URL(await oauth.start('instagram'));
     const result = await oauth.complete('instagram', 'test-auth-code', startUrl.searchParams.get('state'));
     assert.deepEqual(result, { connected: true, account_name: 'test_creator' });
