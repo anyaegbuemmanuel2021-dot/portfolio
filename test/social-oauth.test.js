@@ -7,6 +7,11 @@ function memoryDb() {
   return { rows, async query(sql, params = []) {
     if (sql.startsWith('INSERT INTO site_settings')) { rows.set(params[0], params[1]); return { rowCount: 1, rows: [] }; }
     if (sql.startsWith('SELECT value FROM site_settings')) return { rowCount: rows.has(params[0]) ? 1 : 0, rows: rows.has(params[0]) ? [{ value: rows.get(params[0]) }] : [] };
+    if (sql.startsWith('DELETE FROM site_settings WHERE key=$1 RETURNING value')) {
+      const value = rows.get(params[0]);
+      rows.delete(params[0]);
+      return { rowCount: value === undefined ? 0 : 1, rows: value === undefined ? [] : [{ value }] };
+    }
     if (sql.startsWith('DELETE FROM site_settings')) { let count=0; for (const k of rows.keys()) if (k.startsWith(params[0].replace('%',''))) { rows.delete(k); count++; } return { rowCount: count, rows: [] }; }
     throw new Error('Unexpected SQL: ' + sql);
   } };
@@ -42,21 +47,22 @@ test('social OAuth creates provider-scoped authorization URLs with state and PKC
   } finally { if (old.X_CLIENT_ID === undefined) delete process.env.X_CLIENT_ID; else process.env.X_CLIENT_ID=old.X_CLIENT_ID; if (old.X_CLIENT_SECRET === undefined) delete process.env.X_CLIENT_SECRET; else process.env.X_CLIENT_SECRET=old.X_CLIENT_SECRET; }
 });
 
-test('Instagram always uses Page-free Instagram Login, even if a Facebook Login config ID is set', async () => {
+test('Instagram uses Meta Unified Login configuration instead of the rejected standalone platform flow', async () => {
   const keys = ['META_APP_ID', 'META_APP_SECRET', 'META_LOGIN_CONFIG_ID', 'META_INSTAGRAM_LOGIN_CONFIG_ID', 'META_FACEBOOK_LOGIN_CONFIG_ID'];
   const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   process.env.META_APP_ID = 'meta-test-client';
   process.env.META_APP_SECRET = 'meta-test-secret';
-  process.env.META_INSTAGRAM_LOGIN_CONFIG_ID = '29641980198772563';
+  process.env.META_INSTAGRAM_LOGIN_CONFIG_ID = 'instagram-unified-config';
   delete process.env.META_LOGIN_CONFIG_ID;
   try {
     const oauth = socialOAuthService(memoryDb());
     const instagram = new URL(await oauth.start('instagram'));
-    assert.equal(instagram.origin, 'https://www.instagram.com');
-    assert.equal(instagram.pathname, '/oauth/authorize');
+    assert.equal(instagram.origin, 'https://www.facebook.com');
+    assert.equal(instagram.pathname, '/v27.0/dialog/oauth');
     assert.equal(instagram.searchParams.get('client_id'), 'meta-test-client');
-    assert.equal(instagram.searchParams.has('config_id'), false);
-    assert.equal(instagram.searchParams.get('scope'), 'instagram_business_basic,instagram_business_content_publish');
+    assert.equal(instagram.searchParams.get('config_id'), 'instagram-unified-config');
+    assert.equal(instagram.searchParams.get('override_default_response_type'), 'true');
+    assert.equal(instagram.searchParams.has('scope'), false);
     assert.ok(instagram.searchParams.get('redirect_uri').endsWith('/api/integrations/instagram/callback'));
   } finally {
     for (const [key, value] of Object.entries(old)) {
@@ -65,7 +71,7 @@ test('Instagram always uses Page-free Instagram Login, even if a Facebook Login 
   }
 });
 
-test('Instagram keeps legacy direct login when no Unified Login configuration exists', async () => {
+test('Instagram requires a Unified Login configuration and never silently falls back to the invalid standalone flow', async () => {
   const keys = ['META_APP_ID', 'META_APP_SECRET', 'META_LOGIN_CONFIG_ID', 'META_INSTAGRAM_LOGIN_CONFIG_ID'];
   const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   process.env.META_APP_ID = 'meta-test-client';
@@ -74,12 +80,52 @@ test('Instagram keeps legacy direct login when no Unified Login configuration ex
   delete process.env.META_INSTAGRAM_LOGIN_CONFIG_ID;
   try {
     const oauth = socialOAuthService(memoryDb());
-    const instagram = new URL(await oauth.start('instagram'));
-    assert.equal(instagram.origin, 'https://www.instagram.com');
-    assert.equal(instagram.pathname, '/oauth/authorize');
-    assert.equal(instagram.searchParams.get('scope'), 'instagram_business_basic,instagram_business_content_publish');
-    assert.equal(instagram.searchParams.has('config_id'), false);
+    await assert.rejects(() => oauth.start('instagram'), /META_INSTAGRAM_LOGIN_CONFIG_ID/);
   } finally {
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test('Instagram Unified Login exchanges the code and stores the assigned account on the Facebook Graph host', async () => {
+  const keys = ['META_APP_ID', 'META_APP_SECRET', 'META_INSTAGRAM_LOGIN_CONFIG_ID', 'META_LOGIN_CONFIG_ID'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  process.env.META_APP_ID = 'meta-test-client';
+  process.env.META_APP_SECRET = 'meta-test-secret';
+  process.env.META_INSTAGRAM_LOGIN_CONFIG_ID = 'instagram-unified-config';
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.pathname.endsWith('/oauth/access_token')) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 'unified-test-token', token_type: 'bearer' }) };
+    }
+    if (url.pathname.endsWith('/me/assigned_instagram_accounts')) {
+      return { ok: true, status: 200, json: async () => ({ data: [{ id: '17841400000000000', username: 'test_creator' }] }) };
+    }
+    throw new Error('Unexpected provider request: ' + url.href);
+  };
+  try {
+    const db = memoryDb();
+    const oauth = socialOAuthService(db);
+    const startUrl = new URL(await oauth.start('instagram'));
+    const result = await oauth.complete('instagram', 'test-auth-code', startUrl.searchParams.get('state'));
+    assert.deepEqual(result, { connected: true, account_name: 'test_creator' });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url.origin, 'https://graph.facebook.com');
+    assert.equal(calls[0].url.searchParams.get('client_id'), 'meta-test-client');
+    assert.equal(calls[0].url.searchParams.get('redirect_uri'), startUrl.searchParams.get('redirect_uri'));
+    assert.equal(calls[1].url.origin, 'https://graph.facebook.com');
+    assert.equal(calls[1].init.headers.Authorization, 'Bearer unified-test-token');
+    assert.equal(db.rows.get('social_oauth_instagram_account_id'), '17841400000000000');
+    assert.equal(db.rows.get('social_oauth_instagram_account_name'), 'test_creator');
+    assert.equal(db.rows.get('social_oauth_instagram_api_host'), 'https://graph.facebook.com');
+    assert.equal(db.rows.get('social_oauth_instagram_auth_mode'), 'unified');
+    assert.ok(db.rows.get('social_oauth_instagram_access_token_enc'));
+  } finally {
+    globalThis.fetch = oldFetch;
     for (const [key, value] of Object.entries(old)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
