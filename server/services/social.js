@@ -40,7 +40,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
   async function connections() {
     const descriptions = {
       facebook: { permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'], note: 'Connect a Facebook Page. Personal profiles cannot publish through the Page API.' },
-      instagram: { permissions: ['instagram_basic', 'instagram_content_publish', 'pages_show_list'], note: 'Requires an Instagram Professional account linked to a Facebook Page.' },
+      instagram: { permissions: ['instagram_basic', 'instagram_content_publish', 'business_management'], note: 'Uses Meta Instagram Unified Login. The Instagram Professional account must be assigned as a business asset in the login configuration; a Facebook Page link is not required for this flow.' },
       x: { permissions: ['users.read', 'tweet.read', 'tweet.write', 'offline.access'], note: 'Connect an X account using OAuth 2.0 with PKCE. Posts remain approval-gated.' },
       tiktok: { permissions: ['user.info.basic', 'video.publish', 'video.upload'], note: 'TikTok direct publishing depends on app review and approved Content Posting API scopes.' },
     };
