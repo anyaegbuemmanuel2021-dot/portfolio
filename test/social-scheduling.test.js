@@ -8,7 +8,7 @@ function schedulingDb(initial = {}) {
   return {
     state,
     async query(sql, params = []) {
-      if (sql.startsWith('SELECT id,article_id,platform,status FROM social_posts WHERE id=$1')) return { rows: [{ id: post.id, article_id: post.article_id, platform: post.platform, status: post.status }] };
+      if (sql.startsWith('SELECT id,article_id,platform,status,scheduled_at FROM social_posts WHERE id=$1')) return { rows: [{ id: post.id, article_id: post.article_id, platform: post.platform, status: post.status }] };
       if (sql.startsWith('UPDATE social_posts SET') && sql.includes('WHERE id=$')) {
         state.updates.push({ sql, params });
         if (sql.includes('scheduled_at')) {
