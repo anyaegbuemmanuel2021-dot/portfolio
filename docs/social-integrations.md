@@ -32,7 +32,9 @@ Google Identity Services is an ID-token sign-in flow and does not use an OAuth r
 Create a Google OAuth Web application client ID and configure the authorized JavaScript origin above. The server validates the JWT signature against Google's published signing keys, issuer, audience, expiry, verified email, and login nonce. Only the configured `OWNER_EMAIL` may sign in; the matching active admin account must already exist. Password login remains available.
 
 ### Meta
-Use a Meta app with Facebook Login and the required Page/Instagram permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, and `instagram_content_publish`. The Facebook profile must manage a Facebook Page. Instagram publishing requires an Instagram Professional account linked to that Page. The connection currently selects the first eligible Page returned by Meta. Meta app review and business verification may be required before production users can grant publishing permissions.
+Use the Meta app with separate Facebook Pages and Instagram Login for Business configurations. Facebook publishing requires a Page the connected profile can manage, plus `pages_show_list`, `pages_read_engagement`, and `pages_manage_posts`. The Facebook connection selects the first eligible Page returned by Meta.
+
+Instagram uses the Instagram Unified Login configuration and requires an Instagram Professional account assigned as an asset to the business integration, with `business_management`, `instagram_basic`, and `instagram_content_publish` access. This Instagram flow does not require a Facebook Page or ad account. Linking a Page to the Professional account in Meta Business is optional for this flow, though it may be part of the business setup you choose. Meta app review and Advanced Access may be required before production publishing permissions are available.
 
 ### X
 Configure an OAuth 2.0 confidential client with Authorization Code + PKCE and the scopes `users.read`, `tweet.read`, `tweet.write`, and `offline.access`. The account owner must authorize the app. X API access and write quotas depend on the developer plan.
