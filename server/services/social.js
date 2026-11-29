@@ -3,12 +3,6 @@ import { HttpError } from '../lib/validate.js';
 import { config } from '../config.js';
 
 const now = () => new Date().toISOString();
-  const recordEvent = async (postId, eventType, snapshot = {}, details = {}) => {
-    await db.query(
-      'INSERT INTO social_post_events (id,social_post_id,event_type,status,scheduled_at,published_at,details_json,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [randomUUID(), postId, eventType, snapshot.status || null, snapshot.scheduled_at || null, snapshot.published_at || null, JSON.stringify(details), now()],
-    );
-  };
 const platforms = ['facebook', 'instagram', 'linkedin', 'x', 'tiktok'];
 const outboxPlatforms = ['facebook', 'instagram', 'linkedin', 'x', 'tiktok'];
 const clean = value => String(value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -25,6 +19,13 @@ function captionFor(platform, article, url) {
 }
 
 export function socialService(db, { linkedin, oauth } = {}) {
+  const recordEvent = async (postId, eventType, snapshot = {}, details = {}) => {
+    await db.query(
+      'INSERT INTO social_post_events (id,social_post_id,event_type,status,scheduled_at,published_at,details_json,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [randomUUID(), postId, eventType, snapshot.status || null, snapshot.scheduled_at || null, snapshot.published_at || null, JSON.stringify(details), now()],
+    );
+  };
+
   async function enqueueArticle(articleId) {
     const article = (await db.query("SELECT id,title,slug,excerpt,content_html,COALESCE(featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=articles.id ORDER BY ai.sort_order ASC LIMIT 1)) AS featured_image_url,canonical_url,status FROM articles WHERE id = $1", [articleId])).rows[0];
     if (!article || article.status !== 'published') return [];
@@ -125,6 +126,13 @@ export function socialService(db, { linkedin, oauth } = {}) {
   }
 
   return {
+    async recordEvent(id, eventType, snapshot = {}, details = {}) { return recordEvent(id, eventType, snapshot, details); },
+    async history(id) {
+      const exists = (await db.query('SELECT id FROM social_posts WHERE id=$1', [id])).rows[0];
+      if (!exists) throw new HttpError(404, 'Social post not found');
+      const rows = (await db.query('SELECT id,event_type,status,scheduled_at,published_at,details_json,occurred_at FROM social_post_events WHERE social_post_id=$1 ORDER BY occurred_at DESC LIMIT 100', [id])).rows;
+      return rows.map(row => ({ ...row, details: (() => { try { return JSON.parse(row.details_json || '{}'); } catch { return {}; } })() }));
+    },
     connections,
     async enqueueArticle(articleId) { return enqueueArticle(articleId); },
     async publishArticle(articleId) { return publishArticle(articleId); },
@@ -220,6 +228,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
           [now(), post.id],
         );
         if (!claimed.rowCount) continue;
+        await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform: post.platform, scheduled_at: post.scheduled_at || null });
         try {
           let result;
           if (post.platform === 'linkedin') {
