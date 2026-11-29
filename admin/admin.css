@@ -671,3 +671,29 @@ tbody tr:hover{background:color-mix(in srgb,var(--teal) 4%,transparent)}
   .main .table-wrap{max-width:100%;overflow-x:auto}
   .main .panel>.row>*{min-width:0;max-width:100%}
 }
+
+/* Security and system workspace hierarchy */
+.main .panel>h2{
+  display:flex;align-items:center;gap:.65rem;
+  margin:1.45rem 0 .8rem;padding:0 0 .65rem;
+  border-bottom:1px solid var(--line);
+  color:var(--text);font-size:1.02rem;font-weight:760;
+}
+.main .panel>h2:first-child{margin-top:0}
+.main .panel input[type=password]{
+  display:block;width:100%;max-width:560px;min-height:46px;
+  margin:.35rem 0 .8rem;padding:.7rem .85rem;
+  border:1px solid var(--line);border-radius:11px;
+  background:var(--panel2);color:var(--text);
+}
+.main .panel input[type=password]:focus{
+  border-color:var(--teal);outline:2px solid color-mix(in srgb,var(--teal) 28%,transparent);
+  outline-offset:1px;
+}
+.main .panel .table-wrap{max-width:100%;overflow-x:auto}
+.main .panel .table-wrap table{min-width:560px}
+@media(max-width:600px){
+  .main .panel>h2{margin:1.1rem 0 .65rem;font-size:.96rem}
+  .main .panel input[type=password]{max-width:none}
+  .main .panel .table-wrap table{min-width:500px}
+}
