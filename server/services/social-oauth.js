@@ -340,7 +340,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     if (provider === 'tiktok') {
       const media = validMedia(mediaUrl);
       if (!media) throw new HttpError(422, 'TikTok publishing requires a public HTTPS image or video URL.');
-      if (consent !== true) throw new HttpError(422, "Confirm TikTok's Music Usage Confirmation before sending content.");
+      if (consent !== true) throw new HttpError(422, 'Confirm that you have permission to share this media and its article text with TikTok.');
       const scopes = String(await get('tiktok', 'granted_scopes') || '').split(/[ ,]+/).filter(Boolean);
       const directPost = scopes.includes('video.publish');
       const canUpload = scopes.includes('video.upload');
