@@ -116,7 +116,7 @@ test('published articles create idempotent social drafts for all five platforms'
     assert.match(post.caption, /Social Distribution Test/);
     assert.equal(post.status, 'draft');
     assert.equal(post.audio_status, 'needs_licensed_audio');
-    assert.equal(post.media_kind, 'video_required');
+    assert.equal(post.media_kind, post.platform === 'tiktok' ? 'photo' : 'video_required');
   }
   const summary = await api('GET', '/api/social/summary');
   assert.equal(summary.j.data.automatic_delivery, false);

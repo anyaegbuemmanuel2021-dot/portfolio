@@ -304,7 +304,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const status = data.data?.status || 'PROCESSING';
     return { status, detail: data.data?.fail_reason || null, url: data.data?.share_url || null, published: status === 'PUBLISH_COMPLETE', failed: status === 'FAILED' };
   }
-  async function publish(provider, { caption, mediaUrl, linkUrl, privacyLevel, mediaType, allowComments = false, allowDuet = false, allowStitch = false, consent = false }) {
+  async function publish(provider, { caption, mediaUrl, linkUrl, title, description, privacyLevel, mediaType, allowComments = false, allowDuet = false, allowStitch = false, consent = false }) {
     const token = await accessToken(provider);
     const text = String(caption || '').trim().slice(0, provider === 'x' ? 280 : provider === 'tiktok' ? 4000 : 2200);
     if (provider === 'facebook') {
@@ -340,7 +340,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     if (provider === 'tiktok') {
       const media = validMedia(mediaUrl);
       if (!media) throw new HttpError(422, 'TikTok publishing requires a public HTTPS image or video URL.');
-      if (consent !== true) throw new HttpError(422, "Confirm TikTok's Music Usage Confirmation before sending content.");
+      if (consent !== true) throw new HttpError(422, 'Confirm that you have permission to share this media and its article text with TikTok.');
       const scopes = String(await get('tiktok', 'granted_scopes') || '').split(/[ ,]+/).filter(Boolean);
       const directPost = scopes.includes('video.publish');
       const canUpload = scopes.includes('video.upload');
@@ -351,7 +351,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         const allowedPrivacy = Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options : [];
         if (!privacyLevel || !allowedPrivacy.includes(privacyLevel)) throw new HttpError(422, 'Choose one of the privacy options returned by TikTok before publishing.');
         const postInfo = isPhoto
-          ? { title: text.slice(0, 90), description: text.slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: false, brand_organic_toggle: false }
+          ? { title: String(title || text).trim().slice(0, 90), description: String(description || text).trim().slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: false, brand_organic_toggle: false }
           : { title: text.slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: false, brand_organic_toggle: false, is_aigc: false };
         const endpoint = isPhoto
           ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
@@ -363,7 +363,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok Direct Post initialization failed');
         return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
       }
-      const postInfo = isPhoto ? { title: text.slice(0, 90), description: text.slice(0, 4000) } : { title: text.slice(0, 2200) };
+      const postInfo = isPhoto ? { title: String(title || text).trim().slice(0, 90), description: String(description || text).trim().slice(0, 4000) } : { title: String(title || text).trim().slice(0, 2200) };
       const endpoint = isPhoto
         ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
         : 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/';

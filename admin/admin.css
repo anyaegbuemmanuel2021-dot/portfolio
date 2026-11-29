@@ -168,3 +168,39 @@ td.actions{white-space:nowrap}
 .social-post-filters>*{flex:1 1 170px;min-width:0}
 .social-pagination{padding:.35rem 0}
 @media(max-width:600px){.social-post-filters>*{flex-basis:100%}.article-filters .row>*{flex:1 1 100%}}
+
+
+/* Social publishing calendar */
+.social-calendar-section{display:grid;gap:1rem;margin-top:.9rem}
+.social-calendar-toolbar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.social-calendar-toolbar h2{margin:0 auto 0 .5rem;font-size:1.25rem}
+.social-calendar-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:1rem;align-items:start}
+.social-calendar-month-panel,.social-calendar-agenda{min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:1rem}
+.social-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.35rem}
+.social-calendar-weekday{text-align:center;color:var(--muted);font-size:.72rem;font-weight:700;padding:.45rem 0}
+.social-calendar-day{display:flex;flex-direction:column;align-items:flex-start;gap:.28rem;min-height:94px;min-width:0;padding:.45rem;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);text-align:left;cursor:pointer}
+.social-calendar-day:hover{border-color:var(--gold)}
+.social-calendar-day.is-outside{opacity:.42}
+.social-calendar-day.is-selected{outline:2px solid var(--gold);outline-offset:1px}
+.social-calendar-day-number{font-size:.82rem;font-weight:700}
+.social-calendar-chip{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:.13rem .28rem;border-radius:4px;background:var(--panel);font-size:.62rem}
+.social-calendar-chip[data-status=failed]{color:var(--danger,#c55)}
+.social-calendar-chip[data-status=published]{color:var(--success,#39875b)}
+.social-calendar-more{font-size:.62rem;color:var(--muted)}
+.social-calendar-queue-note{margin:.8rem 0 0;color:var(--muted);font-size:.8rem}
+.social-calendar-agenda-heading{display:flex;gap:.5rem;align-items:center;justify-content:space-between;margin-bottom:.8rem}
+.social-calendar-agenda-heading h2{font-size:1rem;margin:0}
+.social-calendar-agenda-heading span{font-size:.75rem;color:var(--muted)}
+.social-calendar-event{padding:.8rem 0;border-top:1px solid var(--line)}
+.social-calendar-event:first-of-type{border-top:0}
+.social-calendar-event-meta{display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:.4rem}
+.social-calendar-platform{font-size:.72rem;font-weight:700;color:var(--muted)}
+.social-calendar-event h3{font-size:.92rem;margin:.3rem 0}
+.social-calendar-event p{font-size:.78rem;color:var(--muted);margin:.3rem 0 .65rem}
+@media(max-width:850px){.social-calendar-layout{grid-template-columns:1fr}}
+@media(max-width:600px){.social-calendar-month-panel,.social-calendar-agenda{padding:.65rem;border-radius:12px}.social-calendar-grid{gap:.2rem}.social-calendar-day{min-height:69px;padding:.28rem;border-radius:6px}.social-calendar-chip{font-size:.55rem;padding:.1rem .17rem}.social-calendar-weekday{font-size:.65rem}}
+
+
+.social-tiktok-media-preview-wrap{display:flex;justify-content:flex-start;max-width:100%;margin:.4rem 0 .65rem}
+.social-tiktok-media-preview{display:block;width:min(100%,320px);max-height:260px;object-fit:cover;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.social-tiktok-media-preview[hidden]{display:none}

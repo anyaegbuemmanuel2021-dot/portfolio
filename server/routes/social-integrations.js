@@ -45,6 +45,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     return result;
   });
 
+  app.get('/api/social/calendar', { auth: 'articles' }, async ctx => social.calendar({ from: ctx.query.from, to: ctx.query.to }));
   app.get('/api/social/connections', { auth: 'articles' }, async () => ({ connections: await social.connections() }));
   app.get('/api/integrations/tiktok/creator-info', { auth: 'articles' }, async () => oauth.creatorInfo());
   app.get('/api/social/posts/:id/status', { auth: 'articles' }, async ctx => {
@@ -65,14 +66,14 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     return { status: 'publishing', checked: true, provider_status: result.status, message: 'TikTok is still processing this video.' };
   });
   app.post('/api/social/posts/:id/publish', { auth: 'articles' }, async ctx => {
-    const row = (await db.query('SELECT s.id,s.article_id,s.platform,s.caption,s.link_url,s.media_url,s.status,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.id=$1', [ctx.params.id])).rows[0];
+    const row = (await db.query('SELECT s.id,s.article_id,s.platform,s.caption,s.link_url,s.media_url,s.status,a.title AS article_title,a.excerpt AS article_excerpt,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.id=$1', [ctx.params.id])).rows[0];
     if (!row) throw new HttpError(404, 'Social draft not found');
     if (row.platform === 'linkedin') throw new HttpError(400, 'Use the LinkedIn publish/retry action for LinkedIn posts.');
     if (row.status !== 'approved') throw new HttpError(409, 'Approve this draft before publishing. Nothing has been sent.');
     const connection = await oauth.status(row.platform);
     if (!connection.connected) throw new HttpError(409, row.platform + ' is not connected or its access has expired. Connect the account before publishing.');
     if (row.platform === 'tiktok') {
-      if (ctx.body?.consent !== true) throw new HttpError(422, "Confirm TikTok's Music Usage Confirmation before sending content.");
+      if (ctx.body?.consent !== true) throw new HttpError(422, 'Confirm that you have permission to share this image or video and its article text with TikTok.');
       if (!['photo', 'video'].includes(ctx.body?.media_type)) throw new HttpError(422, 'Choose whether this TikTok post contains a photo or video.');
       const scopes = connection.granted_scopes || [];
       if (!scopes.includes('video.publish') && !scopes.includes('video.upload')) {
@@ -90,6 +91,8 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     try {
       const result = await oauth.publish(row.platform, {
         caption: row.caption,
+        title: row.platform === 'tiktok' ? (row.article_excerpt || row.article_title) : undefined,
+        description: row.platform === 'tiktok' ? row.caption : undefined,
         mediaUrl: row.media_url || row.featured_image_url,
         linkUrl: row.link_url,
         privacyLevel: ctx.body?.privacy_level,

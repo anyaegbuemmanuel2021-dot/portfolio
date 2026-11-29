@@ -39,7 +39,7 @@ async function render() {
   if (!session.admin) return renderLogin();
   const [r, a, b] = route(); const qs = (location.hash.split('?')[1] || ''); let v;
   try {
-    v = r === 'content' ? contentView(a) : r === 'articles' ? (a === 'categories' ? h('div', {}, h('div', { class: 'row between' }, h('h1', {}, 'Categories'), h('a', { href: '#/articles' }, '← Articles')), h('div', { class: 'panel' }, categoriesTab())) : h('div', {}, h('div', { class: 'row' }, h('a', { class: 'btn sm', href: '#/articles/categories' }, 'Manage categories')), articlesView(a))) : r === 'social' ? socialPostsView(a === 'posts' ? 'posts' : 'overview') : r === 'media' ? mediaView() : r === 'leads' ? leadsView() : r === 'email' ? emailView(a, qs) : r === 'ads' ? adsView(a) : r === 'analytics' ? analyticsView() : r === 'system' ? systemView(a) : await dashboard();
+    v = r === 'content' ? contentView(a) : r === 'articles' ? (a === 'categories' ? h('div', {}, h('div', { class: 'row between' }, h('h1', {}, 'Categories'), h('a', { href: '#/articles' }, '← Articles')), h('div', { class: 'panel' }, categoriesTab())) : h('div', {}, h('div', { class: 'row' }, h('a', { class: 'btn sm', href: '#/articles/categories' }, 'Manage categories')), articlesView(a))) : r === 'social' ? socialPostsView(a === 'posts' ? 'posts' : a === 'calendar' ? 'calendar' : 'overview') : r === 'media' ? mediaView() : r === 'leads' ? leadsView() : r === 'email' ? emailView(a, qs) : r === 'ads' ? adsView(a) : r === 'analytics' ? analyticsView() : r === 'system' ? systemView(a) : await dashboard();
   } catch (e) { v = h('p', { class: 'err' }, e.message); }
   shell(v); $('#view').focus({ preventScroll: true }); window.scrollTo(0, 0);
 }

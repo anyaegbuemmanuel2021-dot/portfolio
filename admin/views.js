@@ -80,7 +80,7 @@ function articleEditor(id) {
   const wrap = (a, b = a) => { const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value; ta.value = v.slice(0, s) + a + (v.slice(s, e) || 'text') + b + v.slice(e); ta.focus(); };
   const line = p => { const s = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1; ta.value = ta.value.slice(0, s) + p + ta.value.slice(s); ta.focus(); };
   const tools = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Formatting' }, [['H2', () => line('## ')], ['H3', () => line('### ')], ['B', () => wrap('**')], ['I', () => wrap('*')], ['• List', () => line('- ')], ['1. List', () => line('1. ')], ['❝', () => line('> ')], ['Link', () => { const u = prompt('Link URL (https://…)'); if (u) wrap('[', `](${u})`); }], ['Image', async () => { const u = await pickImage(); if (u) { const s = ta.selectionStart; ta.value = ta.value.slice(0, s) + `\n![describe image](${u})\n` + ta.value.slice(s); } }]].map(([l, f]) => h('button', { type: 'button', class: 'btn sm', onclick: f }, l)), h('button', { type: 'button', class: 'btn sm', id: 'pv', onclick: async e => { if (prev.hidden) { const r = await api('POST', '/admin/markdown-preview', { md: ta.value }); prev.innerHTML = r.data.html; /* server-escaped Markdown */ prev.hidden = false; ta.hidden = true; e.target.textContent = 'Edit'; } else { prev.hidden = true; ta.hidden = false; e.target.textContent = 'Preview'; } } }, 'Preview'));
-  const meta = () => form([T('title', 'Title', { required: true }), T('slug', 'URL slug', { help: 'Auto-generated from title if empty.' }), T('excerpt', 'Excerpt', { type: 'textarea', rows: 3 }), T('featured_image_url', 'Featured image', { type: 'image' }), T('category_id', 'Category', { type: 'select', options: [['', '— none —'], ...cats.map(c => [c.id, c.name])] }), T('tags', 'Tags (comma separated)'), T('seo_title', 'SEO title'), T('seo_description', 'SEO description', { type: 'textarea', rows: 3 }), T('canonical_url', 'Canonical URL'), T('status', 'Status', { type: 'select', options: ['draft', 'published', 'scheduled'] }), T('publish_at', 'Publish at (for scheduled)', { type: 'datetime' })], { ...art, tags: (art.tags || []).map(t => t.name || t).join(', ') }, opt);
+  const meta = () => form([T('title', 'Title', { required: true }), T('slug', 'URL slug', { help: 'Auto-generated from title if empty.' }), T('excerpt', 'Subtitle / excerpt', { type: 'textarea', rows: 3, help: 'Used as the title for TikTok photo posts. Keep it concise.' }), T('featured_image_url', 'Featured image', { type: 'image' }), T('category_id', 'Category', { type: 'select', options: [['', '— none —'], ...cats.map(c => [c.id, c.name])] }), T('tags', 'Tags (comma separated)'), T('seo_title', 'SEO title'), T('seo_description', 'SEO description', { type: 'textarea', rows: 3 }), T('canonical_url', 'Canonical URL'), T('status', 'Status', { type: 'select', options: ['draft', 'published', 'scheduled'] }), T('publish_at', 'Publish at (for scheduled)', { type: 'datetime' })], { ...art, tags: (art.tags || []).map(t => t.name || t).join(', ') }, opt);
   let f;
   async function save(publishNow = false) {
     f.setErrors();
@@ -229,13 +229,23 @@ export function socialPostsView(view = 'overview') {
   const summary = h('div', { class: 'social-overview' });
   const channels = h('div', { class: 'social-channel-grid' });
   const list = h('div', { class: 'social-queue' });
-  const filters = { status: '', platform: '', q: '', from: '', to: '', page: 1 };
+  const postParams = new URLSearchParams(location.hash.split('?')[1] || '');
+  const filters = { status: postParams.get('status') || '', platform: postParams.get('platform') || '', q: postParams.get('q') || '', from: postParams.get('from') || '', to: postParams.get('to') || '', page: Number(postParams.get('page') || 1) };
   const statusTabs = h('div', { class: 'tabs social-status-tabs', role: 'tablist', 'aria-label': 'Filter social posts by status' });
+  const statusDefinitions = [['','All'],['draft','Draft'],['approved','Approved'],['publishing','Publishing'],['published','Published'],['failed','Failed'],['paused','Paused']];
+  statusTabs.replaceChildren(...statusDefinitions.map(([value, label]) => h('button', {
+    class: 'btn sm', 'aria-pressed': String(filters.status === value),
+    onclick: () => { filters.status = value; filters.page = 1; load(); },
+  }, label + ' · —')));
   const postSearch = h('input', { class: 'grow', type: 'search', placeholder: 'Search captions or article titles…', 'aria-label': 'Search social posts', oninput: e => { clearTimeout(filters.timer); filters.timer = setTimeout(() => { filters.q = e.target.value; filters.page = 1; load(); }, 300); } });
   const platformFilter = h('select', { 'aria-label': 'Filter by platform', onchange: e => { filters.platform = e.target.value; filters.page = 1; load(); } }, [['','All platforms'],['facebook','Facebook'],['instagram','Instagram'],['linkedin','LinkedIn'],['x','X'],['tiktok','TikTok']].map(([value,label]) => h('option',{value},label)));
   const fromFilter = h('input', { type: 'date', 'aria-label': 'Posts from date', title: 'From date', onchange: e => { filters.from = e.target.value; filters.page = 1; load(); } });
   const toFilter = h('input', { type: 'date', 'aria-label': 'Posts to date', title: 'To date', onchange: e => { filters.to = e.target.value; filters.page = 1; load(); } });
   const pagination = h('div', { class: 'row between social-pagination' });
+  postSearch.value = filters.q;
+  platformFilter.value = filters.platform;
+  fromFilter.value = filters.from;
+  toFilter.value = filters.to;
   async function load() {
     const query = new URLSearchParams({ limit: '15', page: String(filters.page) });
     for (const [key, value] of Object.entries(filters)) if (value && key !== 'page' && key !== 'timer') query.set(key, value);
@@ -358,7 +368,7 @@ export function socialPostsView(view = 'overview') {
         h('summary', {}, 'Meta setup guidance'),
         h('div', { class: 'social-detail-content' },
           h('p', {}, 'Use your existing Meta Business app. Keep the App ID and App Secret only in the existing Render portfolio service environment variables. Register the callback URL shown in the matching platform’s connection details.'),
-          h('p', {}, 'Instagram connects independently through the Instagram Professional account flow. A Facebook Page is not required for Instagram. Do not create or select a Facebook Page or ad account for Instagram. Use the Instagram login configuration and share only your existing Instagram Professional account as the required asset; grant instagram_basic, instagram_content_publish and business_management. Meta may require App Review and Advanced Access for accounts outside your app roles.'),
+          h('p', {}, 'A Facebook Page is not required for Instagram. The Instagram Unified Login flow itself does not need a Page or ad account; Do not create or select a Facebook Page or ad account for Instagram. The Instagram Unified Login configuration does not use those assets. You can still create a separate Facebook Page and link it to your Professional account later if you choose. Since you plan to create a Page, you can link it to your Instagram Professional account in Meta Business and then reconnect. The current Meta error is a permissions issue, not proof that a Page is missing; if it persists, review the latest error shown in the connection details.'),
           h('p', {}, 'Facebook publishing is a separate, optional connection. It requires an existing Facebook Page that your profile can manage, with pages_show_list, pages_read_engagement and pages_manage_posts permissions. Your profile must have CREATE_CONTENT or MANAGE access to that Page. If you do not manage a Page, leave Facebook disconnected.'),
           h('a', { href: 'https://developers.facebook.com/apps/2324017911473395/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')))
     );
@@ -372,16 +382,25 @@ export function socialPostsView(view = 'overview') {
         [h('option', { value: '' }, 'Choose privacy setting'), ...(tiktokCreator?.privacy_level_options || []).map(value => h('option', { value }, ({ PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' })[value] || value))]);
       const mediaType = h('select', { 'aria-label': 'TikTok media type' }, h('option', { value: 'photo' }, 'Photo post'), h('option', { value: 'video' }, 'Video post'));
       mediaType.value = /\.(mp4|mov|webm)(?:$|\?)/i.test(media.value) ? 'video' : 'photo';
+      const mediaPreview = h('img', { class: 'social-tiktok-media-preview', alt: (post.article_title || 'Article') + ' photo preview', loading: 'lazy' });
+      const syncMediaPreview = () => {
+        const show = mediaType.value === 'photo' && /^https:\/\//i.test(media.value);
+        mediaPreview.hidden = !show;
+        if (show && mediaPreview.src !== media.value) mediaPreview.src = media.value;
+      };
+      media.addEventListener('input', syncMediaPreview);
+      mediaPreview.addEventListener('error', () => { mediaPreview.hidden = true; });
+      syncMediaPreview();
       const allowComments = h('input', { type: 'checkbox', 'aria-label': 'Allow comments' });
       const allowDuet = h('input', { type: 'checkbox', 'aria-label': 'Allow Duet' });
       const allowStitch = h('input', { type: 'checkbox', 'aria-label': 'Allow Stitch' });
-      const consent = h('input', { type: 'checkbox', 'aria-label': "Confirm TikTok's Music Usage Confirmation" });
+      const consent = h('input', { type: 'checkbox', 'aria-label': 'Confirm permission to share this article media and text with TikTok' });
       const syncTikTokControls = () => {
         allowComments.disabled = Boolean(tiktokCreator?.comment_disabled);
         allowDuet.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.duet_disabled);
         allowStitch.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.stitch_disabled);
       };
-      mediaType.addEventListener('change', syncTikTokControls);
+      mediaType.addEventListener('change', () => { syncTikTokControls(); syncMediaPreview(); });
       syncTikTokControls();
       const save = async next => {
         try {
@@ -396,7 +415,7 @@ export function socialPostsView(view = 'overview') {
         if (tiktokDirectPost && !tiktokCreator?.privacy_level_options?.includes(privacy.value)) return toast('Choose a privacy setting returned by TikTok.', 'bad');
         if (!tiktokDirectPost && !tiktokCanUpload) return toast('TikTok authorization is missing video.upload or video.publish. Reconnect after enabling a Content Posting API scope.', 'bad');
         if (!media.value || !/^https:\/\//i.test(media.value)) return toast('Add a public HTTPS image or video URL.', 'bad');
-        if (!consent.checked) return toast("Confirm TikTok's Music Usage Confirmation before publishing.", 'bad');
+        if (!consent.checked) return toast('Confirm that you have permission to share this media and article text with TikTok.', 'bad');
         try {
           await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, media_url: media.value, status: 'approved' });
           const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value } : {}), media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, consent: true });
@@ -414,14 +433,15 @@ export function socialPostsView(view = 'overview') {
         post.platform === 'tiktok' ? h('div', { class: 'social-tiktok-options' },
           h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
+          mediaType.value === 'photo' ? h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview) : null,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
           h('p', { class: 'help' }, 'For PULL_FROM_URL, verify your media domain in TikTok Developer → URL properties. Article featured image is prefilled when available.'),
           tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy) : null,
           h('label', { class: 'social-check' }, allowComments, ' Allow comments'),
           h('label', { class: 'social-check' }, allowDuet, ' Allow Duet (video only)'),
           h('label', { class: 'social-check' }, allowStitch, ' Allow Stitch (video only)'),
-          h('label', { class: 'social-check' }, consent, " I confirm TikTok's Music Usage Confirmation."),
-          h('p', { class: 'help' }, tiktokDirectPost ? 'Review the preview, privacy and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.')) : null,
+          h('label', { class: 'social-check' }, consent, ' I have permission to share this image or video and its article text with TikTok.'),
+          h('p', { class: 'help' }, 'Article photo posts use the featured image, the article excerpt as the title, and the article caption and link as the description. ' + (tiktokDirectPost ? 'Review the preview, privacy and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.'))) : null,
         post.platform === 'instagram' ? h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')) : null,
         h('p', { class: 'social-article-link' }, 'Article link: ', h('a', { href: post.link_url, target: '_blank', rel: 'noopener noreferrer' }, post.link_url)),
         post.last_error ? h('details', { class: 'social-error-details' }, h('summary', {}, 'View publishing error'), h('p', { class: 'err' }, post.last_error)) : null,
@@ -438,19 +458,107 @@ export function socialPostsView(view = 'overview') {
     replaceChildren(list, postCards);
   }
 
+  const calendarSection = (() => {
+    const root = h('section', { class: 'social-calendar-section' });
+    const monthLabel = h('h2', {});
+    const grid = h('div', { class: 'social-calendar-grid', role: 'grid', 'aria-label': 'Social publishing calendar' });
+    const agenda = h('div', { class: 'social-calendar-agenda' });
+    const queueNote = h('p', { class: 'social-calendar-queue-note' });
+    const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    let selectedDate = new Date();
+    selectedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+    let activeMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+    let calendarEvents = [];
+    const dateKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    const eventLabel = event => event.type === 'article' ? 'Article' : event.platform === 'x' ? 'X' : event.platform[0].toUpperCase() + event.platform.slice(1);
+    const eventTime = event => new Date(event.event_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const jumpToEvent = event => {
+      if (event.type === 'post') {
+        location.hash = '#/social/posts?platform=' + encodeURIComponent(event.platform) + '&q=' + encodeURIComponent(event.article_title || '');
+      } else {
+        location.hash = '#/articles';
+      }
+    };
+    function renderCalendar(data) {
+      calendarEvents = data.events || [];
+      monthLabel.textContent = activeMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      const start = new Date(activeMonth.getFullYear(), activeMonth.getMonth(), 1);
+      const gridStart = new Date(start.getFullYear(), start.getMonth(), 1 - start.getDay());
+      const cells = [];
+      for (let index = 0; index < 42; index++) {
+        const day = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index);
+        const key = dateKey(day);
+        const events = calendarEvents.filter(event => dateKey(new Date(event.event_at)) === key);
+        const isOutside = day.getMonth() !== activeMonth.getMonth();
+        const cell = h('button', {
+          class: 'social-calendar-day' + (isOutside ? ' is-outside' : '') + (key === dateKey(selectedDate) ? ' is-selected' : ''),
+          type: 'button',
+          role: 'gridcell',
+          'aria-label': day.toLocaleDateString(undefined, { dateStyle: 'full' }) + ', ' + events.length + ' events',
+          'aria-pressed': String(key === dateKey(selectedDate)),
+          onclick: () => { selectedDate = day; renderAgenda(); renderCalendar({ events: calendarEvents, unscheduled_count: data.unscheduled_count }); },
+        }, h('span', { class: 'social-calendar-day-number' }, String(day.getDate())));
+        for (const event of events.slice(0, 2)) {
+          cell.append(h('span', { class: 'social-calendar-chip', 'data-platform': event.platform, 'data-status': event.status }, eventLabel(event)));
+        }
+        if (events.length > 2) cell.append(h('span', { class: 'social-calendar-more' }, '+' + (events.length - 2) + ' more'));
+        cells.push(cell);
+      }
+      grid.replaceChildren(...weekdays.map(day => h('div', { class: 'social-calendar-weekday', role: 'columnheader' }, day)), ...cells);
+      queueNote.replaceChildren(
+        h('span', {}, (data.unscheduled_count || 0) + ' drafts or approved posts without a calendar date. '),
+        h('a', { href: '#/social/posts' }, 'Review the post library')
+      );
+      renderAgenda();
+    }
+    function renderAgenda() {
+      const selected = calendarEvents.filter(event => dateKey(new Date(event.event_at)) === dateKey(selectedDate));
+      const label = selectedDate.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      const cards = selected.length ? selected.map(event => h('article', { class: 'social-calendar-event', 'data-status': event.status },
+        h('div', { class: 'social-calendar-event-meta' },
+          h('span', { class: 'social-calendar-platform', 'data-platform': event.platform }, eventLabel(event)),
+          h('span', { class: 'social-queue-status', 'data-status': event.status }, event.status.replace(/_/g, ' '))),
+        h('h3', {}, event.article_title || 'Untitled article'),
+        h('p', {}, (event.type === 'article' ? 'Article publication' : event.status === 'published' ? 'Published' : event.status === 'failed' ? 'Publishing failed' : 'Publishing in progress') + ' · ' + eventTime(event)),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => jumpToEvent(event) }, event.type === 'article' ? 'Open Articles' : 'Open post to edit')
+      )) : [h('div', { class: 'social-empty-state' }, h('h3', {}, 'Nothing on this date'), h('p', {}, 'There are no scheduled articles or recorded social publishing events for this day.'))];
+      agenda.replaceChildren(h('div', { class: 'social-calendar-agenda-heading' }, h('h2', {}, label), h('span', {}, selected.length + ' events')), ...cards);
+    }
+    async function loadCalendar() {
+      const start = new Date(activeMonth.getFullYear(), activeMonth.getMonth(), 1);
+      const gridStart = new Date(start.getFullYear(), start.getMonth(), 1 - start.getDay());
+      const gridEnd = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + 42);
+      const params = new URLSearchParams({ from: gridStart.toISOString(), to: gridEnd.toISOString() });
+      const response = await api('GET', '/social/calendar?' + params.toString());
+      renderCalendar(response.data || {});
+    }
+    const toolbar = h('div', { class: 'social-calendar-toolbar' },
+      h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Previous month', onclick: () => { activeMonth = new Date(activeMonth.getFullYear(), activeMonth.getMonth() - 1, 1); selectedDate = new Date(activeMonth); loadCalendar().catch(e => toast(e.message, 'bad')); } }, '←'),
+      monthLabel,
+      h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Next month', onclick: () => { activeMonth = new Date(activeMonth.getFullYear(), activeMonth.getMonth() + 1, 1); selectedDate = new Date(activeMonth); loadCalendar().catch(e => toast(e.message, 'bad')); } }, '→'),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => { const today = new Date(); selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate()); activeMonth = new Date(today.getFullYear(), today.getMonth(), 1); loadCalendar().catch(e => toast(e.message, 'bad')); } }, 'Today'));
+    root.append(toolbar, h('div', { class: 'social-calendar-layout' },
+      h('div', { class: 'social-calendar-month-panel' }, grid, queueNote),
+      agenda));
+    if (view === 'calendar') loadCalendar().catch(error => agenda.replaceChildren(h('p', { class: 'err' }, error.message || 'Could not load the publishing calendar.')));
+    return root;
+  })();
+
   const socialTabs = h('nav', { class: 'tabs social-workspace-tabs', 'aria-label': 'Social workspace' },
-    h('a', { class: 'btn', href: '#/social', 'aria-current': String(view !== 'posts') }, 'Overview'),
-    h('a', { class: 'btn', href: '#/social/posts', 'aria-current': String(view === 'posts') }, 'Posts'));
+    h('a', { class: 'btn', href: '#/social', 'aria-current': String(view === 'overview') }, 'Overview'),
+    h('a', { class: 'btn', href: '#/social/posts', 'aria-current': String(view === 'posts') }, 'Posts'),
+    h('a', { class: 'btn', href: '#/social/calendar', 'aria-current': String(view === 'calendar') }, 'Calendar'));
   const header = h('header', { class: 'social-page-header' },
-    h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT DISTRIBUTION'), h('h1', {}, view === 'posts' ? 'Social posts' : 'Social overview'),
-      h('p', { class: 'muted' }, view === 'posts' ? 'Find, review and manage every social post across your connected platforms.' : 'Manage connected accounts, account health and publishing activity.')),
-    h('button', { class: 'btn primary', onclick: async e => { const button = e.currentTarget; button.disabled = true; button.textContent = 'Syncing…'; try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (error) { toast(error.message, 'bad'); } finally { button.disabled = false; button.textContent = 'Sync published articles'; } } }, 'Sync published articles'));
+    h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT DISTRIBUTION'), h('h1', {}, view === 'posts' ? 'Social posts' : view === 'calendar' ? 'Publishing calendar' : 'Social overview'),
+      h('p', { class: 'muted' }, view === 'posts' ? 'Find, review and manage every social post across your connected platforms.' : view === 'calendar' ? 'See scheduled article releases and real publishing activity across your channels.' : 'Manage connected accounts, account health and publishing activity.')),
+    view === 'calendar' ? null : h('button', { class: 'btn primary', onclick: async e => { const button = e.currentTarget; button.disabled = true; button.textContent = 'Syncing…'; try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (error) { toast(error.message, 'bad'); } finally { button.disabled = false; button.textContent = 'Sync published articles'; } } }, 'Sync published articles'));
   if (view === 'posts') root.append(header, socialTabs,
     h('section', { class: 'social-queue-section' },
       h('div', { class: 'social-section-heading' }, h('div', {}, h('p', { class: 'social-eyebrow' }, 'POST LIBRARY'), h('h2', {}, 'All social posts'),
         h('p', { class: 'muted' }, 'Filter by status, channel or date. Failed posts remain visible so you can diagnose and retry supported publishing flows.'))),
       statusTabs, h('div', { class: 'row social-post-filters' }, postSearch, platformFilter, fromFilter, toFilter),
       list, pagination));
+  else if (view === 'calendar') root.append(header, socialTabs, calendarSection);
   else root.append(header, socialTabs, summary, channels);
 
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -470,6 +578,6 @@ export function socialPostsView(view = 'overview') {
     }
   }
   if (params.has('linkedin') || ['facebook','instagram','x','tiktok'].some(k => params.has(k))) history.replaceState(null, '', '#/social');
-  load().catch(e => replaceChildren(list, h('p', { class: 'err' }, e.message)));
+  if (view !== 'calendar') load().catch(e => replaceChildren(list, h('p', { class: 'err' }, e.message)));
   return root;
 }
