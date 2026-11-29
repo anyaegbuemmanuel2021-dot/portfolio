@@ -51,5 +51,11 @@ jobs:
           git commit -m "chore: add reproducible npm lockfile"
           git push origin "HEAD:${PR_BRANCH}"
 
+      - name: Install exactly the committed dependency tree
+        run: npm ci --no-audit --no-fund
+
+      - name: Run the test suite against the lockfile
+        run: npm test
+
       - name: Audit the fully resolved dependency tree
         run: npm audit --audit-level=low
