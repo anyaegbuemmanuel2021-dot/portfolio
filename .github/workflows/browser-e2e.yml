@@ -52,7 +52,7 @@ jobs:
       - name: Generate ephemeral E2E credential
         shell: bash
         run: |
-          password="$(openssl rand -hex 32)"
+          password="E2e$(openssl rand -hex 30)A7"
           echo "::add-mask::$password"
           echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
 
