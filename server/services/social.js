@@ -3,6 +3,12 @@ import { HttpError } from '../lib/validate.js';
 import { config } from '../config.js';
 
 const now = () => new Date().toISOString();
+  const recordEvent = async (postId, eventType, snapshot = {}, details = {}) => {
+    await db.query(
+      'INSERT INTO social_post_events (id,social_post_id,event_type,status,scheduled_at,published_at,details_json,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [randomUUID(), postId, eventType, snapshot.status || null, snapshot.scheduled_at || null, snapshot.published_at || null, JSON.stringify(details), now()],
+    );
+  };
 const platforms = ['facebook', 'instagram', 'linkedin', 'x', 'tiktok'];
 const outboxPlatforms = ['facebook', 'instagram', 'linkedin', 'x', 'tiktok'];
 const clean = value => String(value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -235,10 +241,12 @@ export function socialService(db, { linkedin, oauth } = {}) {
             await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4",
               [result.id || null, result.url || null, now(), post.id]);
           }
+          await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform: post.platform, provider_post_id: result.post_urn || result.id || null, published_url: result.published_url || result.url || null, scheduled_at: post.scheduled_at || null });
           results.push({ id: post.id, platform: post.platform, status: 'published' });
         } catch (error) {
           const message = String(error.message || 'Scheduled social publishing failed').slice(0, 1000);
           await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+          await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform: post.platform, error: message, scheduled_at: post.scheduled_at || null });
           results.push({ id: post.id, platform: post.platform, status: 'failed', error: message });
         }
       }
