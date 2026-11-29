@@ -106,10 +106,7 @@ test('restoring an article revision invalidates content cache and records an aud
 test('published articles create idempotent social drafts for all five platforms', async () => {
   const a = await api('POST', '/api/admin/articles', { title: 'Social Distribution Test', excerpt: 'A practical guide to shipping better websites.', content_md: '# Social test', status: 'published', tags: ['Web Development', 'Portfolio'] });
   assert.equal(a.s, 201);
-  const debugRows = await db.query('SELECT id, article_id, platform FROM social_posts WHERE article_id = $1', [a.j.data.id]);
-  console.log('SOCIAL_OUTBOX_DEBUG', JSON.stringify({ raw: debugRows.rows, articleId: a.j.data.id }));
   let posts = await api('GET', '/api/social/posts');
-  console.log('SOCIAL_LIST_DEBUG', JSON.stringify({ status: posts.s, body: posts.j }));
   assert.equal(posts.s, 200);
   const matching = posts.j.data.filter(p => p.article_id === a.j.data.id);
   assert.equal(matching.length, 5);
