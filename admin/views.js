@@ -232,7 +232,7 @@ export function socialPostsView(view = 'overview') {
   const postParams = new URLSearchParams(location.hash.split('?')[1] || '');
   const filters = { status: postParams.get('status') || '', platform: postParams.get('platform') || '', q: postParams.get('q') || '', from: postParams.get('from') || '', to: postParams.get('to') || '', page: Number(postParams.get('page') || 1) };
   const statusTabs = h('div', { class: 'tabs social-status-tabs', role: 'tablist', 'aria-label': 'Filter social posts by status' });
-  const statusDefinitions = [['','All'],['draft','Draft'],['approved','Approved'],['publishing','Publishing'],['published','Published'],['failed','Failed'],['paused','Paused']];
+  const statusDefinitions = [['','All'],['draft','Draft'],['approved','Approved'],['scheduled','Scheduled'],['publishing','Publishing'],['published','Published'],['failed','Failed'],['paused','Paused']];
   statusTabs.replaceChildren(...statusDefinitions.map(([value, label]) => h('button', {
     class: 'btn sm', 'aria-pressed': String(filters.status === value),
     onclick: () => { filters.status = value; filters.page = 1; load(); },
@@ -262,11 +262,11 @@ export function socialPostsView(view = 'overview') {
       catch (error) { tiktokCreatorError = error.message || 'Could not load TikTok creator settings'; }
     }
 
-    const totals = Object.fromEntries(['published', 'draft', 'approved', 'publishing', 'failed', 'paused'].map(k => [k,
+    const totals = Object.fromEntries(['published', 'draft', 'approved', 'scheduled', 'publishing', 'failed', 'paused'].map(k => [k,
       (data.rows || []).filter(x => x.status === k).reduce((n, x) => n + Number(x.count || 0), 0)
     ]));
     const allPosts = (data.rows || []).reduce((n, x) => n + Number(x.count || 0), 0);
-    statusTabs.replaceChildren(...[['','All',allPosts],['draft','Draft',totals.draft],['approved','Approved',totals.approved],['publishing','Publishing',totals.publishing],['published','Published',totals.published],['failed','Failed',totals.failed],['paused','Paused',totals.paused]].map(([value,label,count]) => h('button', { class: 'btn sm', 'aria-pressed': String(filters.status === value), onclick: () => { filters.status = value; filters.page = 1; load(); } }, label + ' · ' + count)));
+    statusTabs.replaceChildren(...[['','All',allPosts],['draft','Draft',totals.draft],['approved','Approved',totals.approved],['scheduled','Scheduled',totals.scheduled],['publishing','Publishing',totals.publishing],['published','Published',totals.published],['failed','Failed',totals.failed],['paused','Paused',totals.paused]].map(([value,label,count]) => h('button', { class: 'btn sm', 'aria-pressed': String(filters.status === value), onclick: () => { filters.status = value; filters.page = 1; load(); } }, label + ' · ' + count)));
     const meta = p.meta || {};
     pagination.replaceChildren(h('span', { class: 'help' }, meta.total ? `Showing page ${meta.page} of ${meta.pages} · ${meta.total} posts` : 'No matching posts'),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: !meta.page || meta.page <= 1, onclick: () => { filters.page -= 1; load(); } }, 'Previous'),
@@ -375,9 +375,41 @@ export function socialPostsView(view = 'overview') {
 
     const posts = p.data || [];
     const postCards = posts.length ? posts.map(post => {
+      const postConnection = connections.find(connection => connection.platform === post.platform);
       const caption = h('textarea', { rows: 5, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
       const media = h('input', { type: 'url', placeholder: 'Public HTTPS image or video URL', 'aria-label': 'Public HTTPS image or video URL' }); media.value = post.media_url || post.featured_image_url || '';
-      const status = h('span', { class: 'social-queue-status', 'data-status': post.status }, post.status.replace(/_/g, ' '));
+      const status = h('span', { class: 'social-queue-status', 'data-status': post.scheduled_at ? 'scheduled' : post.status }, post.scheduled_at ? 'scheduled' : post.status.replace(/_/g, ' '));
+      const scheduleInput = h('input', { type: 'datetime-local', 'aria-label': 'Schedule date and time' });
+      if (post.scheduled_at) {
+        const scheduledDate = new Date(post.scheduled_at);
+        scheduleInput.value = new Date(scheduledDate.getTime() - scheduledDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      }
+      const scheduleTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Lagos';
+      const schedulePost = async () => {
+        if (!postConnection?.connected) return toast('Connect ' + post.platform + ' before scheduling this post.', 'bad');
+        if (!scheduleInput.value) return toast('Choose a date and time first.', 'bad');
+        const scheduled = new Date(scheduleInput.value);
+        if (!Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now()) return toast('Choose a future date and time.', 'bad');
+        try {
+          await api('PATCH', '/social/posts/' + post.id, {
+            caption: caption.value,
+            ...(['linkedin'].includes(post.platform) ? {} : { media_url: media.value }),
+            status: 'approved',
+            scheduled_at: scheduled.toISOString(),
+            schedule_timezone: scheduleTimezone,
+          });
+          toast('Post scheduled for ' + scheduled.toLocaleString() + ' (' + scheduleTimezone + ').', 'ok');
+          await load();
+        } catch (e) { toast(e.message || 'Could not schedule this post', 'bad'); }
+      };
+      const cancelSchedule = async () => {
+        if (!await confirmBox('Remove this scheduled delivery? The post will remain approved as a draft ready for manual publishing.', 'Cancel schedule')) return;
+        try {
+          await api('PATCH', '/social/posts/' + post.id, { scheduled_at: null, status: 'approved' });
+          toast('Schedule cancelled.', 'ok');
+          await load();
+        } catch (e) { toast(e.message || 'Could not cancel the schedule', 'bad'); }
+      };
       const privacy = h('select', { 'aria-label': 'TikTok privacy setting' },
         [h('option', { value: '' }, 'Choose privacy setting'), ...(tiktokCreator?.privacy_level_options || []).map(value => h('option', { value }, ({ PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' })[value] || value))]);
       const mediaType = h('select', { 'aria-label': 'TikTok media type' }, h('option', { value: 'photo' }, 'Photo post'), h('option', { value: 'video' }, 'Video post'));
@@ -430,6 +462,13 @@ export function socialPostsView(view = 'overview') {
             h('p', { class: 'help' }, 'Added ' + fmtDate(post.created_at))),
           status),
         h('label', {}, 'Post caption'), caption,
+        post.platform !== 'tiktok' && !['published','publishing'].includes(post.status) ? h('div', { class: 'social-schedule-controls' },
+          h('label', {}, post.scheduled_at ? 'Scheduled delivery' : 'Schedule delivery'),
+          scheduleInput,
+          h('p', { class: 'help' }, 'Time zone: ' + scheduleTimezone + '. Scheduling requires an approved post and a connected platform account. This Render Free service may sleep, so delivery can be delayed until it wakes. TikTok requires creator confirmation and cannot be scheduled here.'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn primary', disabled: !postConnection?.connected, onclick: schedulePost }, post.scheduled_at ? 'Reschedule post' : 'Schedule post'),
+            post.scheduled_at ? h('button', { class: 'btn', onclick: cancelSchedule }, 'Cancel schedule') : null)) : null,
         post.platform === 'tiktok' ? h('div', { class: 'social-tiktok-options' },
           h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
@@ -450,9 +489,10 @@ export function socialPostsView(view = 'overview') {
           h('button', { class: 'btn', onclick: () => save(null) }, 'Save draft'),
           post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? h('button', { class: 'btn primary', disabled: !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload), onclick: publishTikTok }, tiktokDirectPost ? 'Review & publish to TikTok' : 'Send to TikTok inbox') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
-          post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
+          post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' && !post.scheduled_at ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'tiktok' && post.status === 'publishing' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('GET', '/social/posts/' + post.id + '/status'); toast(r.data.message || ('TikTok status: ' + r.data.status), r.data.status === 'failed' ? 'bad' : 'ok'); await load(); } catch (e) { toast(e.message || 'Could not check TikTok status', 'bad'); } } }, 'Check TikTok status') : null,
           post.platform === 'linkedin' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn retry status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message, 'bad'); await load(); } } }, 'Retry LinkedIn post') : null,
+          post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { await api('PATCH', '/social/posts/' + post.id, { status: 'approved' }); const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the retry; processing is pending.' : 'Post retry submitted.', 'ok'); await load(); } catch (e) { toast(e.message || 'Retry failed', 'bad'); await load(); } } }, 'Retry post') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' ? h('button', { class: 'btn', onclick: () => save('paused') }, 'Pause') : null));
     }) : [h('div', { class: 'social-empty-state' }, h('h3', {}, 'Your publishing queue is clear'), h('p', {}, 'Publish an article or sync your published articles to create social drafts.'))];
     replaceChildren(list, postCards);

@@ -20,7 +20,7 @@ for (const w of widths) {
     await page.evaluate(h => { location.hash = h; }, r);
     await page.waitForTimeout(350);
     if (r === '#/social') await page.waitForFunction(() => document.querySelectorAll('.social-channel-card').length === 5, null, { timeout: 10000 }).catch(() => {});
-    if (r === '#/social/posts') await page.waitForFunction(() => document.querySelectorAll('.social-status-tabs button').length === 7, null, { timeout: 10000 }).catch(() => {});
+    if (r === '#/social/posts') await page.waitForFunction(() => document.querySelectorAll('.social-status-tabs button').length === 8, null, { timeout: 10000 }).catch(() => {});
     if (r === '#/social/calendar') await page.waitForFunction(() => document.querySelectorAll('.social-calendar-day').length === 42, null, { timeout: 10000 }).catch(() => {});
     await measure(page, `${w}px admin ${r}`);
     if (r === '#/social') {
@@ -33,7 +33,7 @@ for (const w of widths) {
       const filters = await page.locator('.social-post-filters').count();
       const tabs = await page.locator('.social-status-tabs button').count();
       if (filters !== 1) problems.push(`${w}px social posts workspace did not render its filters`);
-      if (tabs !== 7) problems.push(`${w}px social posts workspace rendered ${tabs} status filters instead of 7`);
+      if (tabs !== 8) problems.push(`${w}px social posts workspace rendered ${tabs} status filters instead of 8`);
     }
     if (r === '#/social/calendar') {
       const grid = await page.locator('.social-calendar-grid').count();

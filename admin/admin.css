@@ -204,3 +204,5 @@ td.actions{white-space:nowrap}
 .social-tiktok-media-preview-wrap{display:flex;justify-content:flex-start;max-width:100%;margin:.4rem 0 .65rem}
 .social-tiktok-media-preview{display:block;width:min(100%,320px);max-height:260px;object-fit:cover;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
 .social-tiktok-media-preview[hidden]{display:none}
+
+.social-schedule-controls{margin:.8rem 0;padding:.75rem;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}.social-schedule-controls .row{margin-top:.5rem}
