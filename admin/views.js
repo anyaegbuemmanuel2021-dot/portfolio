@@ -636,7 +636,7 @@ export function socialPostsView(view = 'overview') {
           if (!await confirmBox('Queue all unscheduled drafts and approved posts for immediate publishing on your connected Facebook, Instagram, LinkedIn and X accounts? Future scheduled posts will not be changed. TikTok posts will remain for individual creator confirmation.', 'Publish all drafts')) return;
           button.disabled = true; button.textContent = 'Queuing posts…';
           try {
-            const response = await api('POST', '/social/publish-all', { limit: 250 });
+            const response = await api('POST', '/social/publish-all', {});
             const result = response.data || {};
             const channels = Object.entries(result.queued_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
             const skipped = Object.entries(result.skipped_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
