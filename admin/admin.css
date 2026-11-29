@@ -697,3 +697,16 @@ tbody tr:hover{background:color-mix(in srgb,var(--teal) 4%,transparent)}
   .main .panel input[type=password]{max-width:none}
   .main .panel .table-wrap table{min-width:500px}
 }
+
+/* Security posture cards: clear status and safe configuration guidance. */
+.security-posture{margin:0 0 1.25rem;padding:1rem;border:1px solid var(--line);border-radius:var(--r);background:var(--panel2)}
+.security-posture>h2{margin-bottom:.25rem}
+.security-check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:.65rem;margin-top:.75rem}
+.security-check{min-width:0;padding:.8rem;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.security-check strong{font-size:.9rem}
+.security-check p{margin:.5rem 0 0;color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+.security-check.ready{border-left:3px solid var(--ok)}
+.security-check.action_required{border-left:3px solid var(--bad)}
+.security-check.review{border-left:3px solid var(--warn)}
+.password-field{width:100%;gap:.25rem}
+.password-field input{min-width:0}
