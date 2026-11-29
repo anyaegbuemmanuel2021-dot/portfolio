@@ -22,7 +22,8 @@ test('social post listing applies all filters and returns complete pagination me
   assert.match(calls[0].sql, /LOWER\(s\.caption\) LIKE \$3/);
   assert.match(calls[0].sql, /DATE\(s\.created_at\) >= DATE\(\$4\)/);
   assert.match(calls[0].sql, /DATE\(s\.created_at\) <= DATE\(\$5\)/);
-  assert.deepEqual(calls[1].params.slice(-2), [10, 10]);
+  assert.deepEqual(calls[1].params, ['failed', 'linkedin', '%launch update%', '2026-11-01', '2026-11-29']);
+  assert.match(calls[1].sql, /LIMIT 10 OFFSET 10$/);
 });
 
 test('social post listing rejects unsupported status and platform filters', async () => {
