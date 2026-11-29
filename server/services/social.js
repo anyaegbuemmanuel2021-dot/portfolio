@@ -66,8 +66,8 @@ export function socialService(db, { linkedin, oauth } = {}) {
     if (!linkedin) return { skipped: true, reason: 'LinkedIn integration unavailable' };
     const connection = await linkedin.status();
     if (!connection.connected || (!force && !connection.auto_post_enabled)) return { skipped: true, reason: 'LinkedIn automatic posting is disabled or the account is disconnected' };
-    const post = (await db.query("SELECT s.id,s.caption,s.status,s.link_url,a.title AS article_title,a.excerpt AS article_excerpt,a.content_html AS article_content_html,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.article_id=$1 AND s.platform='linkedin'", [articleId])).rows[0];
-    if (!post || ['published', 'publishing'].includes(post.status)) return { skipped: true, reason: 'No eligible LinkedIn outbox item' };
+    const post = (await db.query("SELECT s.id,s.caption,s.status,s.scheduled_at,s.link_url,a.title AS article_title,a.excerpt AS article_excerpt,a.content_html AS article_content_html,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.article_id=$1 AND s.platform='linkedin'", [articleId])).rows[0];
+    if (!post || post.scheduled_at || ['published', 'publishing'].includes(post.status)) return { skipped: true, reason: post?.scheduled_at ? 'LinkedIn post is scheduled for later' : 'No eligible LinkedIn outbox item' };
     const claim = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','approved','failed') RETURNING id", [now(), post.id]);
     if (!claim.rowCount) return { skipped: true, reason: 'LinkedIn post is already being processed' };
     try {
@@ -86,10 +86,10 @@ export function socialService(db, { linkedin, oauth } = {}) {
     const connection = await oauth.status(platform);
     if (!connection.connected || !connection.auto_post_enabled) return { skipped: true, reason: 'Automatic posting is paused or the account is disconnected' };
     const post = (await db.query(
-      "SELECT s.id,s.caption,s.status,s.link_url,s.media_url,a.featured_image_url,COALESCE((SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1),NULL) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.article_id=$1 AND s.platform=$2",
+      "SELECT s.id,s.caption,s.status,s.scheduled_at,s.link_url,s.media_url,a.featured_image_url,COALESCE((SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1),NULL) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.article_id=$1 AND s.platform=$2",
       [articleId, platform],
     )).rows[0];
-    if (!post || ['published', 'publishing', 'paused'].includes(post.status)) return { skipped: true, reason: 'No eligible social outbox item' };
+    if (!post || post.scheduled_at || ['published', 'publishing', 'paused'].includes(post.status)) return { skipped: true, reason: post?.scheduled_at ? 'Social post is scheduled for later' : 'No eligible social outbox item' };
     const mediaUrl = post.media_url || post.featured_image_url || post.article_image || null;
     if (platform === 'instagram' && !mediaUrl) {
       const message = 'Instagram auto-publishing requires a public featured image or video on the article.';
@@ -246,7 +246,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
       }
       const [postRows, articleRows, queuedRows] = await Promise.all([
         db.query(
-          `SELECT s.id,s.article_id,s.platform,s.status,s.published_url,s.last_error,
+          `SELECT s.id,s.article_id,s.platform,s.status,s.scheduled_at,s.published_url,s.last_error,
             COALESCE(s.scheduled_at,s.published_at,s.updated_at) AS event_at,
             a.title AS article_title,a.slug AS article_slug
            FROM social_posts s JOIN articles a ON a.id=s.article_id
