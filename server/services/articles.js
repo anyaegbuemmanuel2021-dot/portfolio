@@ -5,12 +5,23 @@ import { fixRow } from '../repositories/base.js';
 const now = () => new Date().toISOString();
 const DEFAULT_ARTICLE_AUTHOR = 'Anyaegbu Emmanuel Ikenna';
 const imgsIn = md => [...String(md || '').matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map(m => m[1]);
-export function articleService(db, { syncUsage }) {
+export function articleService(db, { syncUsage, onPublished = async () => {} }) {
+  const notifyPublished = async id => {
+    try { await onPublished(id); }
+    catch (error) { console.error('Automatic social publishing failed for article ' + id + ':', error?.message || error); }
+  };
   const withTags = async rows => { for (const a of rows) a.tags = (await db.query('SELECT t.id, t.name, t.slug FROM article_tags t JOIN article_tag_assignments x ON x.tag_id = t.id WHERE x.article_id = $1 ORDER BY t.name', [a.id])).rows; return rows; };
   async function uniqueSlug(base, ignoreId, qdb = db) { let s = slugify(base), i = 1; const exists = async slug => (await qdb.query(ignoreId ? 'SELECT id FROM articles WHERE slug = $1 AND id <> $2' : 'SELECT id FROM articles WHERE slug = $1', ignoreId ? [slug, ignoreId] : [slug])).rows.length > 0; while (await exists(s)) s = `${slugify(base)}-${++i}`; return s; }
   async function setTags(id, names, tx = db) { await tx.query('DELETE FROM article_tag_assignments WHERE article_id = $1', [id]); for (const name of [...new Set((names || []).map(s => String(s).trim()).filter(Boolean))].slice(0, 15)) { const slug = slugify(name); let t = (await tx.query('SELECT id FROM article_tags WHERE slug = $1', [slug])).rows[0]; if (!t) { t = { id: randomUUID() }; await tx.query('INSERT INTO article_tags (id,name,slug,created_at,updated_at) VALUES ($1,$2,$3,$4,$4)', [t.id, name.slice(0, 40), slug, now()]); } await tx.query('INSERT INTO article_tag_assignments (article_id, tag_id) VALUES ($1,$2)', [id, t.id]); } }
   const svc = {
-    async publishDue() { const t = now(); await db.query("UPDATE articles SET status = 'published', published_at = publish_at WHERE status = 'scheduled' AND publish_at <= $1", [t]); },
+    async publishDue() {
+      const t = now();
+      const due = (await db.query("SELECT id FROM articles WHERE status = 'scheduled' AND publish_at <= $1", [t])).rows;
+      if (!due.length) return 0;
+      await db.query("UPDATE articles SET status = 'published', published_at = publish_at WHERE status = 'scheduled' AND publish_at <= $1", [t]);
+      for (const row of due) await notifyPublished(row.id);
+      return due.length;
+    },
     async listPublic({ page = 1, limit = 10, category, tag, q }) {
       await svc.publishDue(); const w = ["a.status = 'published'"], p = []; if (category) { p.push(category); w.push(`c.slug = $${p.length}`); } if (q) { p.push('%' + q + '%'); w.push(`(a.title ILIKE $${p.length} OR a.excerpt ILIKE $${p.length})`); } if (tag) { p.push(tag); w.push(`EXISTS (SELECT 1 FROM article_tag_assignments x JOIN article_tags t ON t.id = x.tag_id WHERE x.article_id = a.id AND t.slug = $${p.length})`); }
       const from = `FROM articles a LEFT JOIN article_categories c ON c.id = a.category_id WHERE ${w.join(' AND ')}`; const total = Number((await db.query(`SELECT COUNT(*) AS c ${from}`, p)).rows[0].c); limit = Math.min(+limit || 10, 50);
@@ -53,7 +64,10 @@ export function articleService(db, { syncUsage }) {
         await setTags(aid, d.tags, tx);
         await tx.query('DELETE FROM article_revisions WHERE article_id = $1 AND id NOT IN (SELECT id FROM article_revisions WHERE article_id = $1 ORDER BY created_at DESC LIMIT 30)', [aid]);
       });
-      await syncUsage('article', aid, [f.featured_image_url, ...imgsIn(d.content_md)]); return svc.getAdmin(aid);
+      await syncUsage('article', aid, [f.featured_image_url, ...imgsIn(d.content_md)]);
+      const saved = await svc.getAdmin(aid);
+      if (saved.status === 'published' && existing?.status !== 'published') await notifyPublished(aid);
+      return saved;
     },
     async setStatus(id, status, adminId) {
       if (!['draft', 'published'].includes(status)) throw new HttpError(422, 'Invalid article status');
@@ -63,6 +77,7 @@ export function articleService(db, { syncUsage }) {
         'UPDATE articles SET status = $1, published_at = $2, publish_at = NULL, updated_at = $3 WHERE id = $4',
         [status, publishedAt, now(), id]
       );
+      if (status === 'published' && current.status !== 'published') await notifyPublished(id);
       return svc.getAdmin(id);
     },
     revisions: async id => (await db.query('SELECT id, title, created_at FROM article_revisions WHERE article_id = $1 ORDER BY created_at DESC', [id])).rows,
