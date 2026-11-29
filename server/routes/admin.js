@@ -30,7 +30,7 @@ export function adminRoutes(app, { db, auth, articles, media, leads, email, ads,
   app.patch('/api/social/posts/:id', g('articles'), async ctx => { const post = await social.update(ctx.params.id, ctx.body || {}); await auth.audit(ctx, 'update', 'social_post', post.id, { platform: post.platform, status: post.status, scheduled_at: post.scheduled_at || null }); return post; });
   app.post('/api/social/sync', g('articles'), async ctx => { const created = await social.syncPublishedArticles(); await auth.audit(ctx, 'sync', 'social_outbox', null, { created }); return { created }; });
   app.post('/api/social/publish-all', g('articles'), async ctx => {
-    const result = await social.queueAllDrafts({ limit: ctx.body?.limit });
+    const result = await social.queueAllDrafts();
     await auth.audit(ctx, 'bulk_publish_queue', 'social_outbox', null, {
       queued: result.queued, skipped: result.skipped, queued_by_platform: result.queued_by_platform,
       skipped_by_platform: result.skipped_by_platform,
