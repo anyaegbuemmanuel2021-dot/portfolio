@@ -124,7 +124,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
     async publishArticle(articleId) { return publishArticle(articleId); },
     async publishLinkedinArticle(articleId) { return publishLinkedinArticle(articleId); },
     async retryLinkedin(id) {
-      const post = (await db.query('SELECT id,article_id,platform,status FROM social_posts WHERE id=$1', [id])).rows[0];
+      const post = (await db.query('SELECT id,article_id,platform,status,scheduled_at FROM social_posts WHERE id=$1', [id])).rows[0];
       if (!post || post.platform !== 'linkedin') throw new HttpError(404, 'LinkedIn post not found');
       if (post.status === 'published') return { status: 'published', skipped: true };
       return publishLinkedinArticle(post.article_id, { force: true });
@@ -172,6 +172,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
         if (!['draft','approved','paused'].includes(input.status)) throw new HttpError(422, 'Status can only be draft, approved or paused');
         allowed.status = input.status;
       }
+      if (input.status !== undefined && input.status !== 'approved' && current.scheduled_at) allowed.scheduled_at = null;
       if (input.scheduled_at !== undefined) {
         if (current.platform === 'tiktok' && input.scheduled_at) throw new HttpError(422, 'TikTok cannot be scheduled for unattended publishing. Prepare and confirm each post inside TikTok.');
         if (input.scheduled_at == null || input.scheduled_at === '') {
