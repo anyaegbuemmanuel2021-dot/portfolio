@@ -14,3 +14,11 @@ test('security forms and system tables remain readable on narrow screens', () =>
   assert.match(css, /\.main \.panel \.table-wrap\s*\{[^}]*overflow-x:\s*auto/s);
   assert.match(css, /@media\s*\(max-width:\s*600px\)[\s\S]*?\.main \.panel>h2\s*\{[^}]*margin/s);
 });
+
+test('security password fields have accessible show and hide controls', () => {
+  const app = readFileSync(new URL('../admin/app.js', import.meta.url), 'utf8');
+  assert.match(app, /function passwordVisibility\s*\(/);
+  assert.match(app, /passwordVisibility\(cur,/);
+  assert.match(app, /passwordVisibility\(nxt,/);
+  assert.match(app, /aria-pressed/);
+});
