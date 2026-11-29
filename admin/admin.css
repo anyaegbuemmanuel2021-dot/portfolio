@@ -319,3 +319,12 @@ pre,code{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){
   .side,.btn{transition:none!important}
 }
+
+
+/* Bulk publishing controls: clear primary action with a compact mobile layout. */
+.social-bulk-publish-bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:1rem 0;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:16px;background:linear-gradient(110deg,color-mix(in srgb,var(--gold) 10%,var(--panel)),var(--panel))}
+.social-bulk-publish-bar>div{min-width:0}
+.social-bulk-publish-bar strong{color:var(--text)}
+.social-bulk-publish-bar .help{margin:.35rem 0 0;max-width:68ch}
+.social-bulk-publish-bar .btn{flex:0 0 auto;min-width:170px}
+@media(max-width:600px){.social-bulk-publish-bar{align-items:stretch;flex-direction:column;padding:.85rem}.social-bulk-publish-bar .btn{width:100%;min-height:48px}}
