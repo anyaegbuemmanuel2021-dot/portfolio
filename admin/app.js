@@ -1,4 +1,4 @@
-import { h, $, api, session, toast, modal, confirmBox, form, table, badge, fmtDate, bytes, lineChart } from './ui.js';
+import { h, $, api, session, toast, modal, confirmBox, form, table, badge, fmtDate, bytes, lineChart, navigationLinkAttributes } from './ui.js';
 import { contentView, articlesView, categoriesTab, mediaView, leadsView, emailView, adsView, analyticsView, socialPostsView } from './views.js';
 const app = $('#app');
 const NAV = [['dashboard', 'Dashboard', '▦'], ['content', 'Website content', '✎'], ['articles', 'Articles', '▤'], ['social', 'Social publishing', '◉'], ['media', 'Media', '▧'], ['leads', 'Leads & CRM', '☎'], ['email', 'Email', '✉'], ['ads', 'Advertising', '₦'], ['analytics', 'Analytics', '↗'], ['system', 'Security & system', '⚙']];
@@ -29,10 +29,81 @@ function renderLogin(note) {
 
 // ---------- shell + router ----------
 function shell(content) {
-  const side = h('nav', { class: 'side', 'aria-label': 'Main' }, h('div', { class: 'brand' }, 'Admin', h('span', {}, '.')), NAV.map(([k, l, i]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': route()[0] === k ? 'page' : undefined, onclick: () => closeNav() }, h('span', { 'aria-hidden': 'true' }, i), l)), h('a', { class: 'nav', href: '/', target: '_blank', rel: 'noopener' }, h('span', { 'aria-hidden': 'true' }, '↗'), 'View site'), h('button', { class: 'btn', style: undefined, onclick: async () => { await api('POST', '/auth/logout').catch(() => {}); session.admin = null; renderLogin(); } }, 'Sign out'));
-  const scrim = h('div', { class: 'scrim', onclick: () => closeNav() }); function closeNav() { side.classList.remove('open'); scrim.classList.remove('open'); }
-  const top = h('header', { class: 'top' }, h('button', { class: 'btn sm', 'aria-label': 'Open menu', 'aria-expanded': 'false', onclick: e => { side.classList.add('open'); scrim.classList.add('open'); e.target.setAttribute('aria-expanded', 'true'); } }, '☰'), h('strong', {}, 'Admin'));
-  app.replaceChildren(h('div', { class: 'shell' }, side, h('div', {}, top, h('main', { class: 'main', id: 'view', tabindex: '-1' }, content)), scrim));
+  const activeRoute = route()[0];
+  const activeItem = NAV.find(([key]) => key === activeRoute);
+  let menuToggle;
+  function closeNav() {
+    side.classList.remove('open');
+    scrim.classList.remove('open');
+    menuToggle?.setAttribute('aria-expanded', 'false');
+  }
+  const navGroup = (label, keys) => h('section', { class: 'nav-group', 'aria-label': label },
+    h('p', { class: 'nav-group-label' }, label),
+    ...keys.map(key => {
+      const item = NAV.find(([routeKey]) => routeKey === key);
+      if (!item) return null;
+      const [routeKey, title, symbol] = item;
+      return h('a', { ...navigationLinkAttributes(routeKey, activeRoute), onclick: closeNav },
+        h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, symbol),
+        h('span', { class: 'nav-label' }, title)
+      );
+    })
+  );
+  const side = h('nav', { id: 'admin-navigation', class: 'side', 'aria-label': 'Main navigation' },
+    h('div', { class: 'side-brand' },
+      h('a', { class: 'admin-brand', href: '#/dashboard', 'aria-label': 'Portfolio admin dashboard' },
+        h('span', { class: 'admin-brand-mark', 'aria-hidden': 'true' }, 'P'),
+        h('span', { class: 'admin-brand-copy' }, h('strong', {}, 'Portfolio'), h('small', {}, 'CONTROL STUDIO'))
+      )
+    ),
+    h('div', { class: 'nav-groups' },
+      navGroup('Overview', ['dashboard']),
+      navGroup('Workspace', ['content', 'articles', 'social', 'media']),
+      navGroup('Business', ['leads', 'email', 'ads']),
+      navGroup('Insights', ['analytics', 'system'])
+    ),
+    h('div', { class: 'side-footer' },
+      h('a', { class: 'nav nav-utility', href: '/', target: '_blank', rel: 'noopener' },
+        h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, '↗'),
+        h('span', { class: 'nav-label' }, 'View live site')
+      ),
+      h('button', { class: 'btn side-signout', onclick: async () => {
+        await api('POST', '/auth/logout').catch(() => {});
+        session.admin = null;
+        renderLogin();
+      } }, 'Sign out')
+    )
+  );
+  const scrim = h('div', { class: 'scrim', onclick: closeNav, 'aria-hidden': 'true' });
+  menuToggle = h('button', {
+    class: 'btn sm top-menu',
+    type: 'button',
+    'aria-label': 'Open navigation menu',
+    'aria-controls': 'admin-navigation',
+    'aria-expanded': 'false',
+    onclick: () => {
+      const open = !side.classList.contains('open');
+      side.classList.toggle('open', open);
+      scrim.classList.toggle('open', open);
+      menuToggle.setAttribute('aria-expanded', String(open));
+    }
+  }, '☰');
+  const top = h('header', { class: 'top' },
+    menuToggle,
+    h('div', { class: 'top-context' },
+      h('span', { class: 'top-eyebrow' }, 'PORTFOLIO CONTROL'),
+      h('strong', {}, activeItem?.[1] || 'Dashboard')
+    ),
+    h('span', { class: 'top-account' }, session.admin?.email || 'Administrator')
+  );
+  app.replaceChildren(h('div', { class: 'shell' },
+    side,
+    h('div', { class: 'shell-content' },
+      top,
+      h('main', { class: 'main', id: 'view', tabindex: '-1' }, content)
+    ),
+    scrim
+  ));
 }
 const route = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'dashboard').split('/');
 async function render() {
