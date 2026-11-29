@@ -149,9 +149,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
       const total = Number((await db.query('SELECT COUNT(*) AS count FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause, params)).rows[0]?.count || 0);
       const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
       const safePage = Math.max(Number.parseInt(page, 10) || 1, 1);
-      const queryParams = [...params, safeLimit, (safePage - 1) * safeLimit];
-      const sql = 'SELECT s.*,a.title AS article_title,a.slug AS article_slug,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause + ' ORDER BY s.created_at DESC LIMIT $' + (queryParams.length - 1) + ' OFFSET $' + queryParams.length;
-      const rows = (await db.query(sql, queryParams)).rows;
+      const offset = (safePage - 1) * safeLimit;
+      const sql = 'SELECT s.*,a.title AS article_title,a.slug AS article_slug,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause + ' ORDER BY s.created_at DESC LIMIT ' + safeLimit + ' OFFSET ' + offset;
+      const rows = (await db.query(sql, params)).rows;
       return { rows, total, page: safePage, limit: safeLimit, pages: Math.ceil(total / safeLimit) };
     },
     async update(id, input) {
