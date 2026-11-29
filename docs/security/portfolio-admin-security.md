@@ -17,7 +17,7 @@ Treat database exports and the media library as sensitive. They can contain admi
 - Login, reset and general API requests are rate-limited; failed login events are tracked.
 - Admin/API responses are marked no-store and noindex; security headers and CSP are applied.
 - OAuth state is single-use; social access and refresh tokens are encrypted at rest using the application secret.
-- Public media delivery is limited to supported raster images. PDF and DOCX media require an authenticated administrator with media permission and are sent with private, no-store caching.
+- Public media delivery is limited to supported raster images. PDF and DOCX media require an authenticated administrator with media permission and are sent with private, no-store caching. Legacy local `/media/...` URLs are redirected through the same database-backed permission-checked endpoint; the storage directory is not served directly.
 - Audit logs and security events are available in Security & System.
 - Web-based database import is disabled in production. Backup export is a sensitive operation and must be stored privately.
 
