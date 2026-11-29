@@ -18,7 +18,7 @@
     "verify:production": "node scripts/verify-production.js",
     "bootstrap-admin:interactive": "node scripts/bootstrap-admin-interactive.js",
     "deploy:check": "node scripts/deployment-check.js",
-    "security:audit": "npm audit --omit=dev --audit-level=high"
+    "security:audit": "npm audit --omit=dev --audit-level=low"
   },
   "dependencies": {
     "pg": "^8.13.0"
