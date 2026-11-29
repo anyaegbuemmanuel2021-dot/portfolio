@@ -46,6 +46,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
   });
 
   app.get('/api/social/calendar', { auth: 'articles' }, async ctx => social.calendar({ from: ctx.query.from, to: ctx.query.to }));
+  app.get('/api/social/posts/:id/history', { auth: 'articles' }, async ctx => ({ events: await social.history(ctx.params.id) }));
   app.get('/api/social/connections', { auth: 'articles' }, async () => ({ connections: await social.connections() }));
   app.get('/api/integrations/tiktok/creator-info', { auth: 'articles' }, async () => oauth.creatorInfo());
   app.get('/api/social/posts/:id/status', { auth: 'articles' }, async ctx => {
@@ -88,6 +89,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     }
     const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status='approved' RETURNING id", [new Date().toISOString(), row.id]);
     if (!claimed.rowCount) throw new HttpError(409, 'This post is already being processed or is not approved.');
+    await social.recordEvent(row.id, 'publishing_started', { status: 'publishing' }, { platform: row.platform, mode: 'manual' });
     try {
       const result = await oauth.publish(row.platform, {
         caption: row.caption,
@@ -104,15 +106,18 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       });
       if (result.pending) {
         await db.query("UPDATE social_posts SET status='publishing',provider_post_id=$1,published_url=NULL,last_error=$2,updated_at=$3 WHERE id=$4", [result.id || null, result.message || 'Provider is processing this post.', new Date().toISOString(), row.id]);
+        await social.recordEvent(row.id, 'provider_receipt', { status: 'publishing' }, { platform: row.platform, provider_post_id: result.id || null, message: result.message || null });
         await auth.audit(ctx, 'publish_started', 'social_post', row.id, { platform: row.platform, provider_id: result.id });
         return { status: 'publishing', pending: true, mode: result.mode || null, message: result.message };
       }
       await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4", [result.id || null, result.url || null, new Date().toISOString(), row.id]);
+      await social.recordEvent(row.id, 'published', { status: 'published', published_at: new Date().toISOString() }, { platform: row.platform, provider_post_id: result.id || null, published_url: result.url || null });
       await auth.audit(ctx, 'publish', 'social_post', row.id, { platform: row.platform, provider_id: result.id });
       return { status: 'published', published_url: result.url || null };
     } catch (error) {
       const message = String(error.message || 'Social publishing failed').slice(0, 1000);
       await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, new Date().toISOString(), row.id]);
+      await social.recordEvent(row.id, 'publish_failed', { status: 'failed' }, { platform: row.platform, error: message });
       await auth.audit(ctx, 'publish_failed', 'social_post', row.id, { platform: row.platform, error: message });
       throw new HttpError(502, message);
     }
