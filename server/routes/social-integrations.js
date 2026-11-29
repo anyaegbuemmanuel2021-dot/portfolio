@@ -72,12 +72,18 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     const connection = await oauth.status(row.platform);
     if (!connection.connected) throw new HttpError(409, row.platform + ' is not connected or its access has expired. Connect the account before publishing.');
     if (row.platform === 'tiktok') {
-      if (ctx.body?.consent !== true) throw new HttpError(422, "Confirm TikTok's Music Usage Confirmation before publishing.");
-      const creator = await oauth.creatorInfo();
-      if (!Array.isArray(creator.privacy_level_options) || !creator.privacy_level_options.includes(ctx.body?.privacy_level)) {
-        throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
-      }
+      if (ctx.body?.consent !== true) throw new HttpError(422, "Confirm TikTok's Music Usage Confirmation before sending content.");
       if (!['photo', 'video'].includes(ctx.body?.media_type)) throw new HttpError(422, 'Choose whether this TikTok post contains a photo or video.');
+      const scopes = connection.granted_scopes || [];
+      if (!scopes.includes('video.publish') && !scopes.includes('video.upload')) {
+        throw new HttpError(403, 'Your TikTok authorization does not include video.upload or video.publish. Reconnect after enabling the appropriate Content Posting API scope.');
+      }
+      if (scopes.includes('video.publish')) {
+        const creator = await oauth.creatorInfo();
+        if (!Array.isArray(creator.privacy_level_options) || !creator.privacy_level_options.includes(ctx.body?.privacy_level)) {
+          throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
+        }
+      }
     }
     const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status='approved' RETURNING id", [new Date().toISOString(), row.id]);
     if (!claimed.rowCount) throw new HttpError(409, 'This post is already being processed or is not approved.');
