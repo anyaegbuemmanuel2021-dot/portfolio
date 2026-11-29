@@ -63,8 +63,8 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     if (result.failed) {
       const error = String(result.detail || 'TikTok could not publish this video').slice(0, 1000);
       await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [error, new Date().toISOString(), row.id]);
-      await social.recordEvent(row.id, 'publish_failed', { status: 'failed' }, { platform: 'tiktok', error });
-      return { status: 'failed', checked: true, error };
+      await social.recordEvent(row.id, 'publish_failed', { status: 'draft' }, { platform: 'tiktok', error });
+      return { status: 'draft', checked: true, error };
     }
     await social.recordEvent(row.id, 'provider_status', { status: 'publishing' }, { platform: 'tiktok', provider_post_id: row.provider_post_id, provider_status: result.status, message: 'TikTok is still processing this video.' });
     return { status: 'publishing', checked: true, provider_status: result.status, message: 'TikTok is still processing this video.' };
