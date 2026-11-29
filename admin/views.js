@@ -283,7 +283,7 @@ export function socialPostsView(view = 'overview') {
       h('div', { class: 'social-metrics' },
         metric(totals.published, 'Published', 'Successfully sent', 'success'),
         metric(totals.draft, 'Drafts', 'Waiting for review', 'neutral'),
-        metric(totals.approved, 'Ready to publish', 'Approved posts', 'accent'),
+        metric(totals.approved, 'Approved · not sent', 'Approval does not publish a post', 'accent'),
         metric(totals.failed, 'Failed', 'Needs attention', 'danger'))
     );
 
@@ -521,6 +521,8 @@ export function socialPostsView(view = 'overview') {
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' && !post.scheduled_at ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'tiktok' && post.status === 'publishing' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('GET', '/social/posts/' + post.id + '/status'); toast(r.data.message || ('TikTok status: ' + r.data.status), r.data.status === 'failed' ? 'bad' : 'ok'); await load(); } catch (e) { toast(e.message || 'Could not check TikTok status', 'bad'); } } }, 'Check TikTok status') : null,
+          post.platform === 'linkedin' && post.status === 'draft' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
+          post.platform === 'linkedin' && post.status === 'approved' && !post.scheduled_at ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn publishing status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message || 'LinkedIn publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'linkedin' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn retry status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message, 'bad'); await load(); } } }, 'Retry LinkedIn post') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { await api('PATCH', '/social/posts/' + post.id, { status: 'approved' }); const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the retry; processing is pending.' : 'Post retry submitted.', 'ok'); await load(); } catch (e) { toast(e.message || 'Retry failed', 'bad'); await load(); } } }, 'Retry post') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' ? h('button', { class: 'btn', onclick: () => save('paused') }, 'Pause') : null));
@@ -620,12 +622,32 @@ export function socialPostsView(view = 'overview') {
     h('a', { class: 'btn', href: '#/social/calendar', 'aria-current': String(view === 'calendar') }, 'Calendar'));
   const header = h('header', { class: 'social-page-header' },
     h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT DISTRIBUTION'), h('h1', {}, view === 'posts' ? 'Social posts' : view === 'calendar' ? 'Publishing calendar' : 'Social overview'),
-      h('p', { class: 'muted' }, view === 'posts' ? 'Find, review and manage every social post across your connected platforms.' : view === 'calendar' ? 'See scheduled article releases and real publishing activity across your channels.' : 'Manage connected accounts, account health and publishing activity.')),
+      h('p', { class: 'muted' }, view === 'posts' ? 'Approve posts individually or publish all saved drafts for connected channels in one action. Approval alone does not send a post.' : view === 'calendar' ? 'See scheduled article releases and real publishing activity across your channels.' : 'Manage connected accounts, account health and publishing activity.')),
     view === 'calendar' ? null : h('button', { class: 'btn primary', onclick: async e => { const button = e.currentTarget; button.disabled = true; button.textContent = 'Syncing…'; try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (error) { toast(error.message, 'bad'); } finally { button.disabled = false; button.textContent = 'Sync published articles'; } } }, 'Sync published articles'));
   if (view === 'posts') root.append(header, socialTabs,
     h('section', { class: 'social-queue-section' },
       h('div', { class: 'social-section-heading' }, h('div', {}, h('p', { class: 'social-eyebrow' }, 'POST LIBRARY'), h('h2', {}, 'All social posts'),
         h('p', { class: 'muted' }, 'Filter by status, channel or date. Failed posts remain visible so you can diagnose and retry supported publishing flows.'))),
+      h('div', { class: 'social-bulk-publish-bar' },
+        h('div', {}, h('strong', {}, 'Publish your saved drafts together'),
+          h('p', { class: 'help' }, 'Queues every unscheduled draft and approved post for connected Facebook, Instagram, LinkedIn and X accounts. TikTok stays separate because it requires your confirmation inside TikTok.')),
+        h('button', { class: 'btn primary', id: 'social-publish-all', onclick: async e => {
+          const button = e.currentTarget;
+          if (!await confirmBox('Queue all unscheduled drafts and approved posts for immediate publishing on your connected Facebook, Instagram, LinkedIn and X accounts? Future scheduled posts will not be changed. TikTok posts will remain for individual creator confirmation.', 'Publish all drafts')) return;
+          button.disabled = true; button.textContent = 'Queuing posts…';
+          try {
+            const response = await api('POST', '/social/publish-all', {});
+            const result = response.data || {};
+            const channels = Object.entries(result.queued_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
+            const skipped = Object.entries(result.skipped_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
+            toast((result.queued || 0) + ' posts queued for publishing' + (channels ? ' (' + channels + ')' : '') + (skipped ? '. Not queued: ' + skipped : '') + (result.has_more ? '. More posts remain; run this action again.' : ''), result.queued ? 'ok' : 'bad');
+            await load();
+          } catch (error) {
+            toast(error.message || 'Could not queue your social drafts', 'bad');
+          } finally {
+            button.disabled = false; button.textContent = 'Publish all drafts';
+          }
+        } }, 'Publish all drafts')),
       statusTabs, h('div', { class: 'row social-post-filters' }, postSearch, platformFilter, fromFilter, toFilter),
       list, pagination));
   else if (view === 'calendar') root.append(header, socialTabs, calendarSection);

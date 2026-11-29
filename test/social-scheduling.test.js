@@ -113,3 +113,39 @@ test('delivery history returns ordered event details and rejects unknown posts',
   assert.deepEqual(events[0].details, { timezone: 'Africa/Lagos' });
   await assert.rejects(() => social.history('missing-post'), /not found/i);
 });
+
+
+test('bulk publish queues connected drafts and approved posts, while leaving TikTok and disconnected channels untouched', async () => {
+  const posts = [
+    { id: 'fb-draft', platform: 'facebook', status: 'draft' },
+    { id: 'li-approved', platform: 'linkedin', status: 'approved' },
+    { id: 'ig-draft', platform: 'instagram', status: 'draft' },
+    { id: 'tiktok-draft', platform: 'tiktok', status: 'draft' },
+  ];
+  const queued = [], events = [];
+  const db = { async query(sql, params = []) {
+    if (sql.startsWith("SELECT id,platform,status FROM social_posts WHERE status IN")) return { rows: posts };
+    if (sql.startsWith("UPDATE social_posts SET status='approved',scheduled_at=")) {
+      queued.push({ id: params[2], scheduled_at: params[0], timezone: params[1] });
+      return { rowCount: 1, rows: [{ id: params[2] }] };
+    }
+    if (sql.startsWith('INSERT INTO social_post_events')) {
+      events.push({ id: params[1], event: params[2], status: params[3], details: JSON.parse(params[6]) });
+      return { rowCount: 1, rows: [] };
+    }
+    throw new Error('Unexpected SQL: ' + sql);
+  } };
+  const oauth = { status: async platform => ({ connected: platform !== 'instagram' }) };
+  const linkedin = { status: async () => ({ connected: true }) };
+  const social = socialService(db, { oauth, linkedin });
+  const result = await social.queueAllDrafts();
+  assert.deepEqual(queued.map(item => item.id), ['fb-draft', 'li-approved']);
+  assert.equal(result.queued, 2);
+  assert.equal(result.skipped, 2);
+  assert.equal(result.queued_by_platform.facebook, 1);
+  assert.equal(result.queued_by_platform.linkedin, 1);
+  assert.match(result.results.find(item => item.id === 'ig-draft').reason, /not connected/i);
+  assert.match(result.results.find(item => item.id === 'tiktok-draft').reason, /creator-confirmed/i);
+  assert.equal(events.length, 2);
+  assert.ok(events.every(event => event.event === 'scheduled' && event.details.mode === 'bulk_publish'));
+});
