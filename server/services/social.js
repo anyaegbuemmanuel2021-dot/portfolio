@@ -228,12 +228,10 @@ export function socialService(db, { linkedin, oauth } = {}) {
       if (allowed.status !== undefined && allowed.status !== current.status) await recordEvent(id, 'status_changed', updated, { previous_status: current.status });
       return updated;
     },
-    async queueAllDrafts({ limit = 250 } = {}) {
-      const safeLimit = Math.min(Math.max(Number(limit) || 250, 1), 250);
-      const candidates = (await db.query(
-        "SELECT id,platform,status FROM social_posts WHERE status IN ('draft','approved') AND scheduled_at IS NULL ORDER BY created_at ASC LIMIT " + (safeLimit + 1),
+    async queueAllDrafts() {
+      const posts = (await db.query(
+        "SELECT id,platform,status FROM social_posts WHERE status IN ('draft','approved') AND scheduled_at IS NULL ORDER BY created_at ASC",
       )).rows;
-      const posts = candidates.slice(0, safeLimit);
       const connectionState = {};
       for (const platform of ['facebook', 'instagram', 'linkedin', 'x']) {
         try {
@@ -280,7 +278,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
         queued_by_platform: queuedByPlatform,
         skipped_by_platform: skippedByPlatform,
         results,
-        has_more: candidates.length > safeLimit,
+        has_more: false,
       };
     },
     async publishDuePosts({ limit = 10 } = {}) {
