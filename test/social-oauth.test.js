@@ -377,3 +377,51 @@ test('TikTok Direct Post validates creator privacy and sends a photo only after 
     assert.equal(result.mode, 'direct');
   } finally { globalThis.fetch = oldFetch; }
 });
+
+
+test('TikTok connection succeeds with video.upload when optional profile scope is not granted', async () => {
+  const db = memoryDb();
+  const keys = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET', 'TIKTOK_DIRECT_POST_ENABLED'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.TIKTOK_CLIENT_KEY = 'tiktok-test-client';
+  process.env.TIKTOK_CLIENT_SECRET = 'tiktok-test-secret';
+  delete process.env.TIKTOK_DIRECT_POST_ENABLED;
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-scope-fallback-secret-2026' });
+  const oldFetch = globalThis.fetch;
+  let profileRequested = false;
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname === '/v2/oauth/token/') {
+      return { ok: true, status: 200, json: async () => ({
+        access_token: 'video-upload-token',
+        refresh_token: 'video-upload-refresh-token',
+        expires_in: 3600,
+        open_id: 'sandbox-open-id',
+        scope: 'video.upload',
+      }) };
+    }
+    if (url.pathname === '/v2/user/info/') {
+      profileRequested = true;
+      return { ok: false, status: 401, json: async () => ({
+        error: { code: 'scope_not_authorized', message: 'The user did not authorize the scope required for completing this request.' },
+      }) };
+    }
+    throw new Error('Unexpected TikTok request: ' + url.href);
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    const authorization = new URL(await oauth.start('tiktok'));
+    const result = await oauth.complete('tiktok', 'test-authorization-code', authorization.searchParams.get('state'));
+    const status = await oauth.status('tiktok');
+    assert.equal(result.connected, true);
+    assert.equal(profileRequested, false);
+    assert.equal(status.connected, true);
+    assert.equal(status.account_name, 'TikTok creator');
+    assert.deepEqual(status.granted_scopes, ['video.upload']);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
