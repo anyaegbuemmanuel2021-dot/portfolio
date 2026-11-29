@@ -39,6 +39,12 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     });
   }
 
+  app.post('/api/integrations/:provider/auto-post', { auth: 'articles' }, async ctx => {
+    const result = await oauth.setAutoPost(ctx.params.provider, ctx.body?.enabled);
+    await auth.audit(ctx, result.auto_post_enabled ? 'enable_auto_post' : 'pause_auto_post', 'social_account', null, { platform: ctx.params.provider });
+    return result;
+  });
+
   app.get('/api/social/connections', { auth: 'articles' }, async () => ({ connections: await social.connections() }));
   app.get('/api/integrations/tiktok/creator-info', { auth: 'articles' }, async () => oauth.creatorInfo());
   app.get('/api/social/posts/:id/status', { auth: 'articles' }, async ctx => {
