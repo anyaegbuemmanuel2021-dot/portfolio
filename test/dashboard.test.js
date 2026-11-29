@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardWarnings } from '../admin/dashboard.js';
+import { dashboardWarnings } from '../admin/ui.js';
 
 test('dashboard warnings identify email, cookie, migration and backup risks with useful destinations', () => {
   const warnings = dashboardWarnings({
