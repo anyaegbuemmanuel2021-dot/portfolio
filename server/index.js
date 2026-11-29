@@ -3,7 +3,7 @@ import { connect } from './db.js';
 import { migrate } from './migrate.js';
 import { seed } from './seed.js';
 import { log, attachDb } from './lib/logger.js';
-import { createApp, rateLimit, mimeFor } from './lib/http.js';
+import { createApp, rateLimit, mimeFor, isAllowedRequestOrigin } from './lib/http.js';
 import { HttpError } from './lib/validate.js';
 import { safeEq } from './lib/security.js';
 import { createStorage, localStorageProvider } from './providers/storage.js';
@@ -61,6 +61,10 @@ export async function buildApp({ db, storage, mailer } = {}) {
         const trustedOrigins = new Set([new URL(config.siteUrl).origin, ...config.allowedOrigins]);
         if (!trustedOrigins.has(origin)) throw new HttpError(403, 'Cross-origin request blocked');
       }
+    }
+    if (opts.auth && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(m)) {
+      const trustedOrigins = new Set([new URL(config.siteUrl).origin, ...config.allowedOrigins]);
+      if (!isAllowedRequestOrigin(ctx.req.headers, trustedOrigins)) throw new HttpError(403, 'Authenticated changes must come from the trusted portfolio origin.');
     }
     if (!opts.auth) return; await rateLimit('adm:' + ctx.ipHash, 300, 60e3, db);
     const r = await auth.resolve(ctx.cookies.sid); if (!r) throw new HttpError(401, 'Authentication required');
