@@ -39,10 +39,10 @@ export function socialService(db, { linkedin, oauth } = {}) {
 
   async function connections() {
     const descriptions = {
-      facebook: { permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'], note: 'Connect a Facebook Page through its own Facebook Login for Business configuration. Use a USER access token configuration, add the Page as an asset, and ensure your profile has CREATE_CONTENT or MANAGE access.' },
-      instagram: { permissions: ['instagram_basic', 'instagram_content_publish', 'business_management'], note: 'Uses Meta Instagram Unified Login through Facebook Login for Business. Add business_management to the same configuration and select the Instagram Professional account as an asset; a Facebook Page link is not required.' },
-      x: { permissions: ['users.read', 'tweet.read', 'tweet.write', 'offline.access'], note: 'Connect an X account using OAuth 2.0 with PKCE. Posts remain approval-gated.' },
-      tiktok: { permissions: ['user.info.basic', 'video.publish', 'video.upload'], note: 'Manual posting mode: article captions and hashtags are prepared in the dashboard. Copy the text and finish posting in the TikTok app; no Developer app approval or OAuth connection is required.' },
+      facebook: { permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'], note: 'Connect your Facebook Page. New articles can publish automatically after connection; you can pause automatic posting at any time.' },
+      instagram: { permissions: ['instagram_basic', 'instagram_content_publish', 'business_management'], note: 'Connect your Instagram Professional account. New articles with a public featured image can publish automatically; a Facebook Page link is not required.' },
+      x: { permissions: ['users.read', 'tweet.read', 'tweet.write', 'offline.access'], note: 'Connect your X account using OAuth 2.0 with PKCE. New article posts can publish automatically after connection.' },
+      tiktok: { permissions: ['user.info.basic', 'video.publish', 'video.upload'], note: 'TikTok remains a creator-confirmed handoff. TikTok requires users to review the post, choose privacy and interaction settings, and expressly consent before each post; its guidelines also reject personal-only upload utilities.' },
     };
     const rows = [];
     for (const platform of ['facebook', 'instagram', 'linkedin', 'x', 'tiktok']) {
@@ -50,7 +50,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
         let li = { connected: false, configured: false };
         try { if (linkedin) li = await linkedin.status(); }
         catch { li = { connected: false, configured: Boolean(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET), unavailable: true }; }
-        rows.push({ platform, configured: li.configured, connected: li.connected, unavailable: Boolean(li.unavailable), missing: li.configured ? (li.connected ? [] : ['Complete LinkedIn authorization']) : ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], permissions: ['w_member_social', 'openid', 'profile'], note: 'Personal LinkedIn profile publishing. Existing LinkedIn OAuth connection is preserved.', account_name: li.member_name || null, callback_url: li.callback_url });
+        rows.push({ platform, configured: li.configured, connected: li.connected, auto_post_enabled: Boolean(li.auto_post_enabled), unavailable: Boolean(li.unavailable), missing: li.configured ? (li.connected ? [] : ['Complete LinkedIn authorization']) : ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], permissions: ['w_member_social', 'openid', 'profile'], note: 'Personal LinkedIn profile publishing. New articles publish automatically when enabled.', account_name: li.member_name || null, callback_url: li.callback_url });
       } else {
         let status = { platform, configured: false, connected: false };
         try { if (oauth) status = await oauth.status(platform); }
@@ -81,9 +81,47 @@ export function socialService(db, { linkedin, oauth } = {}) {
     }
   }
 
+  async function publishOAuthArticle(platform, articleId) {
+    if (!oauth) return { skipped: true, reason: 'Social OAuth integration unavailable' };
+    const connection = await oauth.status(platform);
+    if (!connection.connected || !connection.auto_post_enabled) return { skipped: true, reason: 'Automatic posting is paused or the account is disconnected' };
+    const post = (await db.query(
+      "SELECT s.id,s.caption,s.status,s.link_url,s.media_url,a.featured_image_url,COALESCE((SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1),NULL) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.article_id=$1 AND s.platform=$2",
+      [articleId, platform],
+    )).rows[0];
+    if (!post || ['published', 'publishing', 'paused'].includes(post.status)) return { skipped: true, reason: 'No eligible social outbox item' };
+    const mediaUrl = post.media_url || post.featured_image_url || post.article_image || null;
+    if (platform === 'instagram' && !mediaUrl) {
+      const message = 'Instagram auto-publishing requires a public featured image or video on the article.';
+      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      return { status: 'failed', error: message };
+    }
+    const claim = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','failed') RETURNING id", [now(), post.id]);
+    if (!claim.rowCount) return { skipped: true, reason: 'Social post is already being processed or is not a draft' };
+    try {
+      const result = await oauth.publish(platform, { caption: post.caption, mediaUrl, linkUrl: post.link_url });
+      await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4", [result.id || null, result.url || null, now(), post.id]);
+      return { status: 'published', published_url: result.url || null, provider_id: result.id || null };
+    } catch (error) {
+      const message = String(error.message || (platform + ' publishing failed')).slice(0, 1000);
+      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      return { status: 'failed', error: message };
+    }
+  }
+
+  async function publishArticle(articleId) {
+    await enqueueArticle(articleId);
+    const results = {};
+    for (const platform of ['facebook', 'instagram', 'x']) results[platform] = await publishOAuthArticle(platform, articleId);
+    results.linkedin = await publishLinkedinArticle(articleId);
+    results.tiktok = { skipped: true, reason: 'TikTok posting requires a creator-confirmed publishing step' };
+    return results;
+  }
+
   return {
     connections,
     async enqueueArticle(articleId) { return enqueueArticle(articleId); },
+    async publishArticle(articleId) { return publishArticle(articleId); },
     async publishLinkedinArticle(articleId) { return publishLinkedinArticle(articleId); },
     async retryLinkedin(id) {
       const post = (await db.query('SELECT id,article_id,platform,status FROM social_posts WHERE id=$1', [id])).rows[0];
@@ -132,7 +170,8 @@ export function socialService(db, { linkedin, oauth } = {}) {
       let li = { connected: false, auto_post_enabled: false };
       try { if (linkedin) li = await linkedin.status(); }
       catch { li = { connected: false, auto_post_enabled: false, unavailable: true }; }
-      return { platforms, rows, connections: connectionRows, linkedin: li, automatic_delivery: Boolean(li.connected && li.auto_post_enabled), note: 'LinkedIn can publish automatically when enabled. Facebook, Instagram and X remain in the review outbox. TikTok captions and hashtags are prepared for manual posting in the TikTok app.' };
+      const automaticPlatforms = connectionRows.filter(item => item.connected && item.auto_post_enabled).map(item => item.platform);
+      return { platforms, rows, connections: connectionRows, linkedin: li, automatic_platforms: automaticPlatforms, automatic_delivery: automaticPlatforms.length > 0, note: 'Facebook, Instagram, LinkedIn and X can publish new articles automatically when connected and enabled. TikTok requires a creator-confirmed publishing step.' };
     }
   };
 }
