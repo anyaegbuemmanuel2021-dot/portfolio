@@ -199,3 +199,8 @@ td.actions{white-space:nowrap}
 .social-calendar-event p{font-size:.78rem;color:var(--muted);margin:.3rem 0 .65rem}
 @media(max-width:850px){.social-calendar-layout{grid-template-columns:1fr}}
 @media(max-width:600px){.social-calendar-month-panel,.social-calendar-agenda{padding:.65rem;border-radius:12px}.social-calendar-grid{gap:.2rem}.social-calendar-day{min-height:69px;padding:.28rem;border-radius:6px}.social-calendar-chip{font-size:.55rem;padding:.1rem .17rem}.social-calendar-weekday{font-size:.65rem}}
+
+
+.social-tiktok-media-preview-wrap{display:flex;justify-content:flex-start;max-width:100%;margin:.4rem 0 .65rem}
+.social-tiktok-media-preview{display:block;width:min(100%,320px);max-height:260px;object-fit:cover;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.social-tiktok-media-preview[hidden]{display:none}
