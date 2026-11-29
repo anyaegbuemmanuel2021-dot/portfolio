@@ -391,7 +391,6 @@ export function socialPostsView(view = 'overview') {
     );
 
     const posts = p.data || [];
-    for (const id of [...selectedPostIds]) if (!posts.some(post => post.id === id)) selectedPostIds.delete(id);
     const postCards = posts.length ? posts.map(post => {
       const postConnection = connections.find(connection => connection.platform === post.platform);
       const caption = h('textarea', { rows: 5, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
