@@ -214,7 +214,10 @@ export function socialPostsView() {
     const data = s.data || {}, li = data.linkedin || {};
     const tiktokConnection = (data.connections || []).find(x => x.platform === 'tiktok');
     let tiktokCreator = null, tiktokCreatorError = '';
-    if (tiktokConnection?.connected) {
+    const tiktokScopes = tiktokConnection?.granted_scopes || [];
+    const tiktokDirectPost = tiktokScopes.includes('video.publish');
+    const tiktokCanUpload = tiktokScopes.includes('video.upload');
+    if (tiktokConnection?.connected && tiktokDirectPost) {
       try { const creatorResult = await api('GET', '/integrations/tiktok/creator-info'); tiktokCreator = creatorResult.data || null; }
       catch (error) { tiktokCreatorError = error.message || 'Could not load TikTok creator settings'; }
     }
@@ -236,11 +239,11 @@ export function socialPostsView() {
         h('p', { class: 'help' }, 'Required LinkedIn products: Share on LinkedIn and Sign In with LinkedIn using OpenID Connect. Permissions: w_member_social, openid, profile.'));
       if (connection.platform === 'tiktok') return h('div', { class: 'panel' },
         h('div', { class: 'row between' }, h('strong', {}, 'TikTok'), badge(connection.connected ? 'account connected' : connection.configured ? 'ready to connect' : 'setup required')),
-        h('p', { class: 'help' }, connection.connected ? 'Connected account: ' + (connection.account_name || tiktokCreator?.creator_nickname || 'TikTok creator') : 'Connect your TikTok account once to enable creator-confirmed photo and video publishing from this dashboard.'),
+        h('p', { class: 'help' }, connection.connected ? 'Connected account: ' + (connection.account_name || tiktokCreator?.creator_nickname || 'TikTok creator') : 'Connect your TikTok account once to send prepared photo and video posts from this dashboard.'),
         h('p', { class: 'help' }, 'Callback URL: ' + (connection.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/tiktok/callback')),
         !connection.configured ? h('p', { class: 'help' }, 'Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET to the existing Render portfolio service first.') : null,
         connection.last_error ? h('div', { class: 'notice error', role: 'alert' }, h('strong', {}, 'Last connection error'), h('p', {}, connection.last_error)) : null,
-        h('p', { class: 'help' }, 'Required scopes: user.info.basic and video.publish. video.upload is optional for draft uploads.'),
+        h('p', { class: 'help' }, 'Granted scopes: ' + (connection.granted_scopes || []).join(', ') + '. Direct Post requires video.publish approval; video.upload sends a ready-to-finish post to your TikTok inbox.'),
         h('div', { class: 'row' },
           h('button', { class: 'btn primary', disabled: !connection.configured, onclick: () => { if (connection.configured) location.href = '/api/integrations/tiktok/connect'; } }, connection.connected ? 'Reconnect TikTok' : 'Connect TikTok'),
           connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect TikTok? You will need to connect again before publishing.', 'Disconnect')) { try { await api('POST', '/integrations/tiktok/disconnect', {}); toast('TikTok disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null));
@@ -293,13 +296,14 @@ export function socialPostsView() {
       };
       const publishTikTok = async () => {
         if (!tiktokConnection?.connected) return toast('Connect your TikTok account first.', 'bad');
-        if (!tiktokCreator?.privacy_level_options?.includes(privacy.value)) return toast('Choose a privacy setting returned by TikTok.', 'bad');
+        if (tiktokDirectPost && !tiktokCreator?.privacy_level_options?.includes(privacy.value)) return toast('Choose a privacy setting returned by TikTok.', 'bad');
+        if (!tiktokDirectPost && !tiktokCanUpload) return toast('TikTok authorization is missing video.upload or video.publish. Reconnect after enabling a Content Posting API scope.', 'bad');
         if (!media.value || !/^https:\\/\\//i.test(media.value)) return toast('Add a public HTTPS image or video URL.', 'bad');
         if (!consent.checked) return toast("Confirm TikTok's Music Usage Confirmation before publishing.", 'bad');
         try {
           await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, media_url: media.value, status: 'approved' });
-          const result = await api('POST', '/social/posts/' + post.id + '/publish', { privacy_level: privacy.value, media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, consent: true });
-          toast(result.data.pending ? 'TikTok accepted the post. Processing has started.' : 'TikTok post submitted.', 'ok');
+          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value } : {}), media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, consent: true });
+          toast(result.data.mode === 'inbox' ? 'Sent to TikTok inbox. Open the notification to finish publishing.' : result.data.pending ? 'TikTok accepted the post. Processing has started.' : 'TikTok post submitted.', 'ok');
           await load();
         } catch (e) { toast(e.message || 'TikTok publishing failed', 'bad'); await load(); }
       };
@@ -308,23 +312,23 @@ export function socialPostsView() {
         h('p', { class: 'help' }, 'Article: ' + post.article_title + ' · ' + fmtDate(post.created_at)),
         h('label', {}, 'Post caption'), caption,
         post.platform === 'tiktok' ? h('div', { class: 'stack' },
-          h('p', { class: 'help' }, tiktokCreator ? 'Posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'Connect TikTok to load creator settings.')),
+          h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
           h('p', { class: 'help' }, 'For PULL_FROM_URL, verify your media domain in TikTok Developer → URL properties. Article featured image is prefilled when available.'),
-          h('label', {}, 'Who can view this post?'), privacy,
+          tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy) : null,
           h('label', {}, allowComments, ' Allow comments'),
-          mediaType.value === 'video' ? h('label', {}, allowDuet, ' Allow Duet') : null,
-          mediaType.value === 'video' ? h('label', {}, allowStitch, ' Allow Stitch') : null,
-          h('label', {}, consent, " By posting, I agree to TikTok's Music Usage Confirmation."),
-          h('p', { class: 'help' }, 'You review and confirm every post here. TikTok may take a few minutes to process it.')) : null,
+          h('label', {}, allowDuet, ' Allow Duet (video only)'),
+          h('label', {}, allowStitch, ' Allow Stitch (video only)'),
+          h('label', {}, consent, " By sending, I agree to TikTok's Music Usage Confirmation."),
+          h('p', { class: 'help' }, tiktokDirectPost ? 'You review the preview, privacy and interaction settings and confirm each post here.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.')) : null,
         post.platform === 'instagram' ? h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')) : null,
         h('p', { class: 'help' }, 'Article link: ' + post.link_url),
         post.last_error ? h('p', { class: 'err' }, 'Last error: ' + post.last_error) : null,
         post.published_url ? h('p', {}, h('a', { href: post.published_url, target: '_blank', rel: 'noopener noreferrer' }, 'View published post')) : null,
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: () => save(null) }, 'Save draft'),
-          post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? h('button', { class: 'btn primary', disabled: !tiktokConnection?.connected || !tiktokCreator, onclick: publishTikTok }, 'Review & publish to TikTok') : null,
+          post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? h('button', { class: 'btn primary', disabled: !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload), onclick: publishTikTok }, tiktokDirectPost ? 'Review & publish to TikTok' : 'Send to TikTok inbox') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'tiktok' && post.status === 'publishing' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('GET', '/social/posts/' + post.id + '/status'); toast(r.data.message || ('TikTok status: ' + r.data.status), r.data.status === 'failed' ? 'bad' : 'ok'); await load(); } catch (e) { toast(e.message || 'Could not check TikTok status', 'bad'); } } }, 'Check TikTok status') : null,
