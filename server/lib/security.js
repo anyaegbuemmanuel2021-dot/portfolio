@@ -61,3 +61,8 @@ export function securityPosture(appConfig, env = process.env) {
   ];
   return checks;
 }
+
+
+// Documents are private by default; only the public-site raster formats are anonymously readable.
+const PUBLIC_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+export const isPublicMediaType = mimeType => PUBLIC_MEDIA_TYPES.has(String(mimeType || '').toLowerCase());
