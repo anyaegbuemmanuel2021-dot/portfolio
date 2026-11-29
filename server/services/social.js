@@ -155,7 +155,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
       return { rows, total, page: safePage, limit: safeLimit, pages: Math.ceil(total / safeLimit) };
     },
     async update(id, input) {
-      const current = (await db.query('SELECT id,article_id,platform,status FROM social_posts WHERE id=$1', [id])).rows[0];
+      const current = (await db.query('SELECT id,article_id,platform,status,scheduled_at FROM social_posts WHERE id=$1', [id])).rows[0];
       if (!current) throw new HttpError(404, 'Social post not found');
       const allowed = {};
       if (input.caption !== undefined) {
