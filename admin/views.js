@@ -379,6 +379,30 @@ export function socialPostsView(view = 'overview') {
       const caption = h('textarea', { rows: 5, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
       const media = h('input', { type: 'url', placeholder: 'Public HTTPS image or video URL', 'aria-label': 'Public HTTPS image or video URL' }); media.value = post.media_url || post.featured_image_url || '';
       const status = h('span', { class: 'social-queue-status', 'data-status': post.scheduled_at ? 'scheduled' : post.status }, post.scheduled_at ? 'scheduled' : post.status.replace(/_/g, ' '));
+      const historyPanel = h('div', { class: 'social-history-panel', hidden: true });
+      const showHistory = async () => {
+        try {
+          const result = await api('GET', '/social/posts/' + post.id + '/history');
+          const events = result.data?.events || [];
+          historyPanel.replaceChildren(...(events.length ? events.map(event => {
+            const details = event.details || {};
+            const facts = [
+              event.scheduled_at ? 'Scheduled: ' + fmtDate(event.scheduled_at) : '',
+              event.published_at ? 'Published: ' + fmtDate(event.published_at) : '',
+              details.error || details.message || '',
+              details.published_url ? 'Post URL: ' + details.published_url : '',
+              details.previous_scheduled_at ? 'Previous schedule: ' + fmtDate(details.previous_scheduled_at) : '',
+            ].filter(Boolean);
+            return h('article', { class: 'social-history-event' },
+              h('div', { class: 'row between' },
+                h('strong', {}, String(event.event_type || 'event').replace(/_/g, ' ')),
+                h('time', {}, fmtDate(event.occurred_at))),
+              event.status ? h('span', { class: 'social-queue-status', 'data-status': event.status }, event.status) : null,
+              ...facts.map(fact => h('p', { class: 'help' }, fact)));
+          }) : [h('p', { class: 'help' }, 'No delivery events have been recorded for this post yet.')]));
+          historyPanel.hidden = false;
+        } catch (error) { toast(error.message || 'Could not load delivery history', 'bad'); }
+      };
       const scheduleInput = h('input', { type: 'datetime-local', 'aria-label': 'Schedule date and time' });
       if (post.scheduled_at) {
         const scheduledDate = new Date(post.scheduled_at);
@@ -485,7 +509,9 @@ export function socialPostsView(view = 'overview') {
         h('p', { class: 'social-article-link' }, 'Article link: ', h('a', { href: post.link_url, target: '_blank', rel: 'noopener noreferrer' }, post.link_url)),
         post.last_error ? h('details', { class: 'social-error-details' }, h('summary', {}, 'View publishing error'), h('p', { class: 'err' }, post.last_error)) : null,
         post.published_url ? h('p', {}, h('a', { href: post.published_url, target: '_blank', rel: 'noopener noreferrer' }, 'View published post')) : null,
+        historyPanel,
         h('div', { class: 'social-queue-actions' },
+          h('button', { class: 'btn', onclick: showHistory }, 'Delivery history'),
           h('button', { class: 'btn', onclick: () => save(null) }, 'Save draft'),
           post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? h('button', { class: 'btn primary', disabled: !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload), onclick: publishTikTok }, tiktokDirectPost ? 'Review & publish to TikTok' : 'Send to TikTok inbox') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
