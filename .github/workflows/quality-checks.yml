@@ -23,7 +23,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Run test suite
         run: npm test
@@ -35,4 +35,4 @@ jobs:
         run: bash -n scripts/backup-postgres.sh scripts/prune-backups.sh scripts/restore-postgres.sh
 
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=high
