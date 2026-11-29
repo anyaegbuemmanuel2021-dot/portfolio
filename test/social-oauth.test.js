@@ -295,10 +295,10 @@ test('TikTok OAuth requests the available inbox-upload scope by default and dire
   try {
     const oauth = socialOAuthService(memoryDb());
     const uploadUrl = new URL(await oauth.start('tiktok'));
-    assert.equal(uploadUrl.searchParams.get('scope'), 'user.info.basic,video.upload');
+    assert.equal(uploadUrl.searchParams.get('scope'), 'video.upload');
     process.env.TIKTOK_DIRECT_POST_ENABLED = 'true';
     const directUrl = new URL(await oauth.start('tiktok'));
-    assert.equal(directUrl.searchParams.get('scope'), 'user.info.basic,video.publish,video.upload');
+    assert.equal(directUrl.searchParams.get('scope'), 'video.publish,video.upload');
   } finally {
     for (const [key, value] of Object.entries(old)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
@@ -418,6 +418,46 @@ test('TikTok connection succeeds with video.upload when optional profile scope i
     assert.equal(status.connected, true);
     assert.equal(status.account_name, 'TikTok creator');
     assert.deepEqual(status.granted_scopes, ['video.upload']);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+
+test('TikTok connection rejects tokens without a Content Posting API scope with a clear error', async () => {
+  const db = memoryDb();
+  const keys = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.TIKTOK_CLIENT_KEY = 'tiktok-test-client';
+  process.env.TIKTOK_CLIENT_SECRET = 'tiktok-test-secret';
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-missing-post-scope-secret-2026' });
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname === '/v2/oauth/token/') {
+      return { ok: true, status: 200, json: async () => ({
+        access_token: 'profile-only-token',
+        expires_in: 3600,
+        open_id: 'profile-only-open-id',
+        scope: 'user.info.basic',
+      }) };
+    }
+    if (url.pathname === '/v2/user/info/') {
+      return { ok: true, status: 200, json: async () => ({ data: { user: { open_id: 'profile-only-open-id', display_name: 'Creator' } } }) };
+    }
+    throw new Error('Unexpected TikTok request: ' + url.href);
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    const authorization = new URL(await oauth.start('tiktok'));
+    await assert.rejects(
+      () => oauth.complete('tiktok', 'test-authorization-code', authorization.searchParams.get('state')),
+      /did not grant video\.upload or video\.publish/,
+    );
+    assert.equal(db.rows.has('social_oauth_tiktok_access_token_enc'), false);
   } finally {
     globalThis.fetch = oldFetch;
     for (const [key, value] of Object.entries(old)) {
