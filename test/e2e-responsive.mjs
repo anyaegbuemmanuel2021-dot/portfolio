@@ -16,7 +16,7 @@ for (const w of widths) {
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|cdnjs|ERR_(NAME|INTERNET|CONNECTION)|Failed to load resource/.test(m.text())) errs.push(m.text()); }); page.on('pageerror', e => errs.push('pageerror ' + e.message));
   for (const p of publicPages) { await page.goto(base + p, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {}); await measure(page, `${w}px public ${p}`); }
   await page.goto(base + '/admin/', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.shell');
-  for (const r of adminRoutes) { await page.evaluate(h => { location.hash = h; }, r); await page.waitForTimeout(350); await measure(page, `${w}px admin ${r}`); }
+  for (const r of adminRoutes) { await page.evaluate(h => { location.hash = h; }, r); await page.waitForTimeout(350); await measure(page, `${w}px admin ${r}`); if (r === '#/social') { const text = await page.locator('.social-publishing').innerText(); const channels = await page.locator('.social-channel-card').count(); if (text.includes('[object HTMLElement]')) problems.push(`${w}px social queue rendered a stringified HTMLElement`); if (channels !== 5) problems.push(`${w}px social dashboard rendered ${channels} channel cards instead of 5`); } }
   if (w <= 900) { await page.evaluate(() => { location.hash = '#/dashboard'; }); await page.waitForTimeout(200); await page.click('.top button'); await page.waitForTimeout(250); const vis = await page.$eval('.side', e => e.getBoundingClientRect().left >= 0); if (!vis) problems.push(`${w}px admin drawer did not open`); }
   if (errs.length) problems.push(`${w}px console errors: ${[...new Set(errs)].slice(0, 3).join(' | ')}`); await ctx.close();
 }

@@ -1,4 +1,4 @@
-import { h, api, toast, modal, confirmBox, form, table, badge, pager, fmtDate, bytes, lineChart, session } from './ui.js';
+import { h, api, toast, modal, confirmBox, form, table, badge, pager, fmtDate, bytes, lineChart, session, replaceChildren } from './ui.js';
 const T = (k, label, extra = {}) => ({ k, label, ...extra });
 const PUB = T('is_published', 'Published', { type: 'bool', def: true }), ORD = T('sort_order', 'Order', { type: 'number' });
 export const pickImage = () => new Promise(res => { let done = false; const fin = u => { if (!done) { done = true; res(u); } }; const box = h('div', {}); const m = modal('Choose media', box, { onClose: () => fin(null) }); mediaGrid(box, { type: 'image', pick: f => { fin(f.url); m.close(); } }); });
@@ -208,11 +208,16 @@ export function analyticsView() {
 }
 
 export function socialPostsView() {
-  const root = h('div', { class: 'social-publishing' }), list = h('div', {}), summary = h('div', { class: 'panel' });
+  const root = h('div', { class: 'social-publishing' });
+  const summary = h('div', { class: 'social-overview' });
+  const channels = h('div', { class: 'social-channel-grid' });
+  const list = h('div', { class: 'social-queue' });
+
   async function load() {
     const [s, p] = await Promise.all([api('GET', '/social/summary'), api('GET', '/social/posts?limit=100')]);
     const data = s.data || {}, li = data.linkedin || {};
-    const tiktokConnection = (data.connections || []).find(x => x.platform === 'tiktok');
+    const connections = data.connections || [];
+    const tiktokConnection = connections.find(x => x.platform === 'tiktok');
     let tiktokCreator = null, tiktokCreatorError = '';
     const tiktokScopes = tiktokConnection?.granted_scopes || [];
     const tiktokDirectPost = tiktokScopes.includes('video.publish');
@@ -221,64 +226,117 @@ export function socialPostsView() {
       try { const creatorResult = await api('GET', '/integrations/tiktok/creator-info'); tiktokCreator = creatorResult.data || null; }
       catch (error) { tiktokCreatorError = error.message || 'Could not load TikTok creator settings'; }
     }
-    const totals = Object.fromEntries(['draft','approved','paused','publishing','published','failed'].map(k => [k, (data.rows || []).filter(x => x.status === k).reduce((n, x) => n + Number(x.count || 0), 0)]));
-    const platforms = (data.platforms || ['facebook','instagram','linkedin']).map(platform => {
-      const count = (data.rows || []).filter(x => x.platform === platform).reduce((n, x) => n + Number(x.count || 0), 0);
-      return h('div', { class: 'card' }, h('div', { class: 'n' }, count), h('div', { class: 'l' }, platform[0].toUpperCase() + platform.slice(1) + ' posts'));
+
+    const totals = Object.fromEntries(['published', 'draft', 'approved', 'failed'].map(k => [k,
+      (data.rows || []).filter(x => x.status === k).reduce((n, x) => n + Number(x.count || 0), 0)
+    ]));
+    const metric = (value, label, note, key) => h('article', { class: 'social-metric', 'data-tone': key },
+      h('span', { class: 'social-metric-label' }, label),
+      h('strong', { class: 'social-metric-value' }, String(value)),
+      h('span', { class: 'social-metric-note' }, note));
+    summary.replaceChildren(
+      h('div', { class: 'social-section-heading' },
+        h('div', {}, h('p', { class: 'social-eyebrow' }, 'PUBLISHING OVERVIEW'), h('h2', {}, 'Your publishing activity'),
+          h('p', { class: 'muted' }, 'A clear view of what has gone out, what is being prepared, and what needs attention.')),
+        h('span', { class: 'social-updated' }, 'Live account and queue status')),
+      h('div', { class: 'social-metrics' },
+        metric(totals.published, 'Published', 'Successfully sent', 'success'),
+        metric(totals.draft, 'Drafts', 'Waiting for review', 'neutral'),
+        metric(totals.approved, 'Ready to publish', 'Approved posts', 'accent'),
+        metric(totals.failed, 'Failed', 'Needs attention', 'danger'))
+    );
+
+    const channelCard = (platform, title, description, state, account, actions, details, error) =>
+      h('article', { class: 'social-channel-card' },
+        h('div', { class: 'social-channel-top' },
+          h('div', { class: 'social-channel-identity' },
+            h('span', { class: 'social-platform-mark', 'data-platform': platform }, platform === 'x' ? 'X' : platform === 'tiktok' ? '♪' : title.slice(0, 1)),
+            h('div', {}, h('h3', {}, title), h('p', { class: 'social-account-name' }, account || 'No account connected'))),
+          h('span', { class: 'social-state', 'data-state': state.tone }, state.label)),
+        h('p', { class: 'social-channel-description' }, description),
+        error ? h('p', { class: 'social-inline-alert' }, 'Connection needs attention. Open connection details for the latest diagnostic.') : null,
+        h('div', { class: 'social-channel-actions' }, ...actions),
+        h('details', { class: 'social-details' },
+          h('summary', {}, 'Connection details'),
+          details));
+
+    const channelCards = connections.map(connection => {
+      const platform = connection.platform;
+      if (platform === 'linkedin') {
+        const state = li.last_error ? { label: 'Needs attention', tone: 'danger' } :
+          li.connected ? (li.auto_post_enabled ? { label: 'Auto-publishing on', tone: 'success' } : { label: 'Connected · paused', tone: 'neutral' }) :
+          li.configured ? { label: 'Ready to connect', tone: 'neutral' } : { label: 'Setup required', tone: 'warning' };
+        const details = h('div', { class: 'social-detail-content' },
+          h('p', {}, 'Callback URL'), h('code', {}, li.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/linkedin/callback'),
+          h('p', {}, 'Required permissions'), h('code', {}, 'w_member_social, openid, profile'),
+          !li.configured ? h('p', { class: 'help' }, 'Add LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET to the existing Render portfolio service.') : null,
+          li.last_error ? h('p', { class: 'err' }, li.last_error) : null);
+        const actions = [
+          h('button', { class: 'btn primary', disabled: !li.configured, onclick: () => { if (li.configured) location.href = '/api/integrations/linkedin/connect'; } }, li.connected ? 'Reconnect' : 'Connect LinkedIn'),
+          li.connected ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('POST', '/integrations/linkedin/auto-post', { enabled: !li.auto_post_enabled }); toast(r.data.auto_post_enabled ? 'Automatic LinkedIn posting enabled' : 'Automatic LinkedIn posting paused', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, li.auto_post_enabled ? 'Pause auto-publishing' : 'Enable auto-publishing') : null,
+          li.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect LinkedIn? Automatic publishing will stop.', 'Disconnect')) { try { await api('POST', '/integrations/linkedin/disconnect', {}); toast('LinkedIn disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null
+        ].filter(Boolean);
+        return channelCard(platform, 'LinkedIn', 'Publish professional updates to your personal LinkedIn profile.', state, li.member_name || (li.connected ? 'LinkedIn member' : 'Not connected'), actions, details, Boolean(li.last_error));
+      }
+
+      if (platform === 'tiktok') {
+        const state = connection.last_error ? { label: 'Needs attention', tone: 'danger' } :
+          connection.connected ? { label: 'Creator connected', tone: 'success' } :
+          connection.configured ? { label: 'Ready to connect', tone: 'neutral' } : { label: 'Setup required', tone: 'warning' };
+        const mode = tiktokDirectPost ? 'Direct Post scope available — creator review and consent are still required for every post.' :
+          tiktokCanUpload ? 'Inbox handoff available — finish and publish each post inside TikTok.' :
+          'Publishing scope not granted yet. Reconnect after enabling video.upload or video.publish.';
+        const details = h('div', { class: 'social-detail-content' },
+          h('p', {}, 'Publishing mode'), h('p', {}, mode),
+          h('p', {}, 'Granted permissions'), h('code', {}, tiktokScopes.join(', ') || 'No scopes returned'),
+          h('p', {}, 'Callback URL'), h('code', {}, connection.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/tiktok/callback'),
+          !connection.configured ? h('p', { class: 'help' }, 'Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET to the existing Render portfolio service.') : null,
+          connection.last_error ? h('p', { class: 'err' }, connection.last_error) : null,
+          tiktokCreatorError ? h('p', { class: 'err' }, tiktokCreatorError) : null);
+        const actions = [
+          h('button', { class: 'btn primary', disabled: !connection.configured, onclick: () => { if (connection.configured) location.href = '/api/integrations/tiktok/connect'; } }, connection.connected ? 'Reconnect' : 'Connect TikTok'),
+          connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect TikTok? You will need to connect again before publishing.', 'Disconnect')) { try { await api('POST', '/integrations/tiktok/disconnect', {}); toast('TikTok disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null
+        ].filter(Boolean);
+        return channelCard(platform, 'TikTok', 'Prepare content here, then review and complete publishing with the creator in TikTok.', state,
+          connection.account_name || tiktokCreator?.creator_nickname || 'TikTok creator', actions, details, Boolean(connection.last_error || tiktokCreatorError));
+      }
+
+      const state = connection.last_error ? { label: 'Needs attention', tone: 'danger' } :
+        connection.connected ? (connection.auto_post_enabled ? { label: 'Auto-publishing on', tone: 'success' } : { label: 'Connected · paused', tone: 'neutral' }) :
+        connection.configured ? { label: 'Ready to connect', tone: 'neutral' } : { label: 'Setup required', tone: 'warning' };
+      const platformName = platform === 'x' ? 'X' : platform[0].toUpperCase() + platform.slice(1);
+      const details = h('div', { class: 'social-detail-content' },
+        h('p', {}, 'Callback URL'), h('code', {}, connection.callback_url || 'Set provider credentials to activate the callback.'),
+        h('p', {}, 'Required permissions'), h('code', {}, (connection.permissions || []).join(', ') || 'Not reported'),
+        !connection.configured ? h('p', { class: 'help' }, 'Missing configuration: ' + ((connection.missing || []).join(', ') || 'Provider credentials')) : null,
+        connection.last_error ? h('p', { class: 'err' }, connection.last_error) : null);
+      const actions = [
+        h('button', { class: 'btn primary', disabled: !connection.configured, title: connection.configured ? 'Authorize this account with the provider' : 'Add provider credentials in Render first', onclick: () => { if (connection.configured) location.href = '/api/integrations/' + platform + '/connect'; } }, connection.connected ? 'Reconnect' : 'Connect ' + platformName),
+        connection.connected && ['facebook','instagram','x'].includes(platform) ? h('button', { class: 'btn', onclick: async () => { try { const enabled = !connection.auto_post_enabled; const r = await api('POST', '/integrations/' + platform + '/auto-post', { enabled }); toast(r.data.auto_post_enabled ? 'Automatic ' + platformName + ' posting enabled' : 'Automatic ' + platformName + ' posting paused', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, connection.auto_post_enabled ? 'Pause auto-publishing' : 'Enable auto-publishing') : null,
+        connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect ' + platformName + '? Publishing will stop until reconnected.', 'Disconnect')) { try { await api('POST', '/integrations/' + platform + '/disconnect', {}); toast(platformName + ' disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null
+      ].filter(Boolean);
+      return channelCard(platform, platformName, connection.note || 'Connect this channel to prepare and publish updates.', state,
+        connection.account_name || (connection.connected ? 'Authorized account' : 'Not connected'), actions, details, Boolean(connection.last_error));
     });
-    const connectionCards = (data.connections || []).map(connection => {
-      if (connection.platform === 'linkedin') return h('div', { class: 'panel' },
-        h('div', { class: 'row between' }, h('strong', {}, 'Personal LinkedIn profile'), badge(li.connected ? 'connected' : 'not connected')),
-        h('p', { class: 'help' }, li.connected ? 'Connected account: ' + (li.member_name || 'LinkedIn member') : 'Connect your personal profile using LinkedIn OAuth.'),
-        h('p', { class: 'help' }, 'Callback URL: ' + (li.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/linkedin/callback')),
-        !li.configured ? h('p', { class: 'help' }, 'Add LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET in Render environment settings first.') : null,
-        h('div', { class: 'row' },
-          h('button', { class: 'btn primary', onclick: () => { location.href = '/api/integrations/linkedin/connect'; } }, li.connected ? 'Reconnect LinkedIn' : 'Connect LinkedIn'),
-          li.connected ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('POST', '/integrations/linkedin/auto-post', { enabled: !li.auto_post_enabled }); toast(r.data.auto_post_enabled ? 'Automatic LinkedIn posting enabled' : 'Automatic LinkedIn posting paused', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, li.auto_post_enabled ? 'Pause automatic posts' : 'Enable automatic posts') : null,
-          li.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect the LinkedIn account? Automatic publishing will stop.', 'Disconnect')) { try { await api('POST', '/integrations/linkedin/disconnect', {}); toast('LinkedIn disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null),
-        h('p', { class: 'help' }, 'Required LinkedIn products: Share on LinkedIn and Sign In with LinkedIn using OpenID Connect. Permissions: w_member_social, openid, profile.'));
-      if (connection.platform === 'tiktok') return h('div', { class: 'panel' },
-        h('div', { class: 'row between' }, h('strong', {}, 'TikTok'), badge(connection.connected ? 'account connected' : connection.configured ? 'ready to connect' : 'setup required')),
-        h('p', { class: 'help' }, connection.connected ? 'Connected account: ' + (connection.account_name || tiktokCreator?.creator_nickname || 'TikTok creator') : 'Connect your TikTok account once to send prepared photo and video posts from this dashboard.'),
-        h('p', { class: 'help' }, 'Callback URL: ' + (connection.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/tiktok/callback')),
-        !connection.configured ? h('p', { class: 'help' }, 'Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET to the existing Render portfolio service first.') : null,
-        connection.last_error ? h('div', { class: 'notice error', role: 'alert' }, h('strong', {}, 'Last connection error'), h('p', {}, connection.last_error)) : null,
-        h('p', { class: 'help' }, 'Granted scopes: ' + (connection.granted_scopes || []).join(', ') + '. video.upload sends a ready-to-finish post to your TikTok inbox. Direct Post requires TikTok approval for video.publish; after approval, set TIKTOK_DIRECT_POST_ENABLED=true in Render and reconnect.'),
-        h('div', { class: 'row' },
-          h('button', { class: 'btn primary', disabled: !connection.configured, onclick: () => { if (connection.configured) location.href = '/api/integrations/tiktok/connect'; } }, connection.connected ? 'Reconnect TikTok' : 'Connect TikTok'),
-          connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect TikTok? You will need to connect again before publishing.', 'Disconnect')) { try { await api('POST', '/integrations/tiktok/disconnect', {}); toast('TikTok disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null));
-      return h('div', { class: 'panel' },
-        h('div', { class: 'row between' }, h('strong', {}, connection.platform[0].toUpperCase() + connection.platform.slice(1)), badge(connection.connected ? (connection.auto_post_enabled ? 'auto-posting' : 'connected') : connection.configured ? 'ready to connect' : 'not configured')),
-        h('p', { class: 'help' }, connection.note),
-        connection.last_error ? h('div', { class: 'notice error', role: 'alert' }, h('strong', {}, 'Last connection error'), h('p', {}, connection.last_error), h('p', {}, 'Correct this issue in Meta or retry the connection after updating the configuration.')) : null,
-        h('p', { class: 'help' }, connection.account_name ? 'Connected account: ' + connection.account_name : (connection.connected ? 'Account authorized.' : 'Missing Render environment settings: ' + connection.missing.join(', '))),
-        h('p', { class: 'help' }, 'Callback URL: ' + (connection.callback_url || 'Set provider credentials to activate the callback.')),
-        h('p', { class: 'help' }, 'Required permissions: ' + connection.permissions.join(', ')),
-        h('div', { class: 'row' },
-          h('button', { class: 'btn primary', disabled: !connection.configured, title: connection.configured ? 'Authorize this account with the provider' : 'Add the provider credentials in Render first', onclick: () => { if (connection.configured) location.href = '/api/integrations/' + connection.platform + '/connect'; } }, connection.connected ? 'Reconnect ' + connection.platform : connection.configured ? 'Connect ' + connection.platform : 'Connect ' + connection.platform + ' — setup required'),
-          connection.connected && ['facebook','instagram','x'].includes(connection.platform) ? h('button', { class: 'btn', onclick: async () => { try { const enabled = !connection.auto_post_enabled; const r = await api('POST', '/integrations/' + connection.platform + '/auto-post', { enabled }); toast(r.data.auto_post_enabled ? 'Automatic ' + connection.platform + ' posting enabled' : 'Automatic ' + connection.platform + ' posting paused', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, connection.auto_post_enabled ? 'Pause auto-posting' : 'Enable auto-posting') : null,
-          connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect ' + connection.platform + '? Publishing will stop until reconnected.', 'Disconnect')) { try { await api('POST', '/integrations/' + connection.platform + '/disconnect', {}); toast(connection.platform + ' disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null));
-    });
-    summary.replaceChildren(h('h2', {}, 'Social publishing status'),
-      h('div', { class: 'cards' }, platforms),
-      h('h3', {}, 'Account connections'),
-      ...connectionCards,
-      h('div', { class: 'notice' },
-        h('strong', {}, 'Meta account connection setup'),
-        h('p', {}, 'Use your existing Meta Business app. Instagram connects through API setup with Unified Login and its own configuration ID. Register the callback URLs shown here in the matching Meta login configurations. Keep the App ID and App Secret only in Render environment variables.'),
-        h('p', {}, 'Facebook callback: ' + ((data.connections || []).find(x => x.platform === 'facebook')?.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/facebook/callback')),
-        h('p', {}, 'Instagram callback: ' + ((data.connections || []).find(x => x.platform === 'instagram')?.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/instagram/callback')),
-        h('p', {}, 'Instagram: newer Meta apps use Unified Login, so Meta may show a Facebook sign-in screen as its authorization layer. This does not mean you need a Facebook Page. In the Instagram-only Facebook Login for Business configuration, choose System-user access token, grant business_management, instagram_basic and instagram_content_publish, and share only your existing Instagram Professional (Business or Creator) account as the required asset in the Anyaegbu Emmanuel Business Portfolio. Do not create or select a Facebook Page or ad account for Instagram. A Facebook Page is not required for Instagram.'),
-        h('p', {}, 'Facebook publishing is a separate, optional connection. It requires an existing Facebook Page that your profile can manage. Use a separate Facebook Login for Business configuration with a User access token and pages_show_list, pages_read_engagement and pages_manage_posts; a User-token configuration does not take a Page asset selection. Your Facebook profile must already have CREATE_CONTENT or MANAGE access to the Page. If you do not have a Page or do not want to create one, leave Facebook disconnected—Instagram will work independently.'),
-        h('p', {}, h('a', { href: 'https://developers.facebook.com/apps/2324017911473395/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')),
-        h('p', {}, 'Instagram permissions: instagram_basic, instagram_content_publish and business_management are used for this Unified Login account-discovery flow. Meta may also require App Review and Advanced Access, including public_profile access, for accounts outside your app roles. Keep the Instagram and Facebook configuration IDs separate.')), 
-      h('div', { class: 'row' }, ...Object.entries(totals).map(([k, v]) => h('span', { class: 'badge' }, k + ': ' + v))),
-      h('p', { class: 'muted' }, 'Facebook, Instagram, LinkedIn and X can automatically publish newly published articles when connected and enabled. TikTok requires a creator-confirmed publishing step. Drafts are never posted.'));
-    // TikTok uses a creator-confirmed handoff in accordance with TikTok's Content Sharing Guidelines.
-    list.replaceChildren(p.data.length ? p.data.map(post => {
-      const caption = h('textarea', { rows: 6, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
+
+    channels.replaceChildren(
+      h('div', { class: 'social-section-heading' }, h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONNECTED CHANNELS'), h('h2', {}, 'Your social accounts'),
+        h('p', { class: 'muted' }, 'Manage access and publishing preferences for each platform.'))),
+      h('div', { class: 'social-channel-grid-inner' }, ...channelCards),
+      h('details', { class: 'social-meta-help' },
+        h('summary', {}, 'Meta setup guidance'),
+        h('div', { class: 'social-detail-content' },
+          h('p', {}, 'Use your existing Meta Business app. Keep the App ID and App Secret only in the existing Render portfolio service environment variables. Register the callback URL shown in the matching platform’s connection details.'),
+          h('p', {}, 'Instagram connects independently through the Instagram Professional account flow. A Facebook Page is not required for Instagram. Do not create or select a Facebook Page or ad account for Instagram. Use the Instagram login configuration and share only your existing Instagram Professional account as the required asset; grant instagram_basic, instagram_content_publish and business_management. Meta may require App Review and Advanced Access for accounts outside your app roles.'),
+          h('p', {}, 'Facebook publishing is a separate, optional connection. It requires an existing Facebook Page that your profile can manage, with pages_show_list, pages_read_engagement and pages_manage_posts permissions. Your profile must have CREATE_CONTENT or MANAGE access to that Page. If you do not manage a Page, leave Facebook disconnected.'),
+          h('a', { href: 'https://developers.facebook.com/apps/2324017911473395/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')))
+    );
+
+    const posts = p.data || [];
+    const postCards = posts.length ? posts.map(post => {
+      const caption = h('textarea', { rows: 5, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
       const media = h('input', { type: 'url', placeholder: 'Public HTTPS image or video URL', 'aria-label': 'Public HTTPS image or video URL' }); media.value = post.media_url || post.featured_image_url || '';
-      const status = h('span', { class: 'badge' }, post.status);
+      const status = h('span', { class: 'social-queue-status', 'data-status': post.status }, post.status.replace(/_/g, ' '));
       const privacy = h('select', { 'aria-label': 'TikTok privacy setting' },
         [h('option', { value: '' }, 'Choose privacy setting'), ...(tiktokCreator?.privacy_level_options || []).map(value => h('option', { value }, ({ PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' })[value] || value))]);
       const mediaType = h('select', { 'aria-label': 'TikTok media type' }, h('option', { value: 'photo' }, 'Photo post'), h('option', { value: 'video' }, 'Video post'));
@@ -297,7 +355,8 @@ export function socialPostsView() {
       const save = async next => {
         try {
           const updated = await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, ...(['linkedin'].includes(post.platform) ? {} : { media_url: media.value }), ...(next ? { status: next } : {}) });
-          status.textContent = updated.status; toast(next === 'approved' ? 'Draft marked ready' : 'Social draft saved', 'ok');
+          status.textContent = updated.data.status;
+          toast(next === 'approved' ? 'Draft marked ready' : 'Social draft saved', 'ok');
           if (next) await load();
         } catch (e) { toast(e.message || 'Could not save social draft', 'bad'); }
       };
@@ -314,36 +373,52 @@ export function socialPostsView() {
           await load();
         } catch (e) { toast(e.message || 'TikTok publishing failed', 'bad'); await load(); }
       };
-      return h('section', { class: 'panel' },
-        h('div', { class: 'row between' }, h('h2', {}, post.platform[0].toUpperCase() + post.platform.slice(1)), status),
-        h('p', { class: 'help' }, 'Article: ' + post.article_title + ' · ' + fmtDate(post.created_at)),
+      return h('article', { class: 'social-queue-card' },
+        h('div', { class: 'social-queue-card-head' },
+          h('div', {}, h('span', { class: 'social-queue-platform' }, post.platform === 'x' ? 'X' : post.platform[0].toUpperCase() + post.platform.slice(1)),
+            h('h3', {}, post.article_title || 'Untitled article'),
+            h('p', { class: 'help' }, 'Added ' + fmtDate(post.created_at))),
+          status),
         h('label', {}, 'Post caption'), caption,
-        post.platform === 'tiktok' ? h('div', { class: 'stack' },
+        post.platform === 'tiktok' ? h('div', { class: 'social-tiktok-options' },
           h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
           h('p', { class: 'help' }, 'For PULL_FROM_URL, verify your media domain in TikTok Developer → URL properties. Article featured image is prefilled when available.'),
           tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy) : null,
-          h('label', {}, allowComments, ' Allow comments'),
-          h('label', {}, allowDuet, ' Allow Duet (video only)'),
-          h('label', {}, allowStitch, ' Allow Stitch (video only)'),
-          h('label', {}, consent, " By posting, you agree to TikTok's Music Usage Confirmation."),
-          h('p', { class: 'help' }, tiktokDirectPost ? 'You review the preview, privacy and interaction settings and confirm each post here.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.')) : null,
+          h('label', { class: 'social-check' }, allowComments, ' Allow comments'),
+          h('label', { class: 'social-check' }, allowDuet, ' Allow Duet (video only)'),
+          h('label', { class: 'social-check' }, allowStitch, ' Allow Stitch (video only)'),
+          h('label', { class: 'social-check' }, consent, " I confirm TikTok's Music Usage Confirmation."),
+          h('p', { class: 'help' }, tiktokDirectPost ? 'Review the preview, privacy and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.')) : null,
         post.platform === 'instagram' ? h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')) : null,
-        h('p', { class: 'help' }, 'Article link: ' + post.link_url),
-        post.last_error ? h('p', { class: 'err' }, 'Last error: ' + post.last_error) : null,
+        h('p', { class: 'social-article-link' }, 'Article link: ', h('a', { href: post.link_url, target: '_blank', rel: 'noopener noreferrer' }, post.link_url)),
+        post.last_error ? h('details', { class: 'social-error-details' }, h('summary', {}, 'View publishing error'), h('p', { class: 'err' }, post.last_error)) : null,
         post.published_url ? h('p', {}, h('a', { href: post.published_url, target: '_blank', rel: 'noopener noreferrer' }, 'View published post')) : null,
-        h('div', { class: 'row' },
+        h('div', { class: 'social-queue-actions' },
           h('button', { class: 'btn', onclick: () => save(null) }, 'Save draft'),
           post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? h('button', { class: 'btn primary', disabled: !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload), onclick: publishTikTok }, tiktokDirectPost ? 'Review & publish to TikTok' : 'Send to TikTok inbox') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'tiktok' && post.status === 'publishing' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('GET', '/social/posts/' + post.id + '/status'); toast(r.data.message || ('TikTok status: ' + r.data.status), r.data.status === 'failed' ? 'bad' : 'ok'); await load(); } catch (e) { toast(e.message || 'Could not check TikTok status', 'bad'); } } }, 'Check TikTok status') : null,
-          post.platform === 'linkedin' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn retry status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, 'Retry LinkedIn post') : null,
+          post.platform === 'linkedin' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn retry status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message, 'bad'); await load(); } } }, 'Retry LinkedIn post') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' ? h('button', { class: 'btn', onclick: () => save('paused') }, 'Pause') : null));
-    }) : [h('p', { class: 'muted' }, 'No social drafts yet. Publish an article or use Sync published articles.')]);
+    }) : [h('div', { class: 'social-empty-state' }, h('h3', {}, 'Your publishing queue is clear'), h('p', {}, 'Publish an article or sync your published articles to create social drafts.'))];
+    replaceChildren(list, postCards);
   }
-  root.append(h('div', { class: 'row between' }, h('h1', {}, 'Social publishing'), h('button', { class: 'btn', onclick: async () => { try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, 'Sync published articles')), summary, list);
+
+  root.append(
+    h('header', { class: 'social-page-header' },
+      h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT DISTRIBUTION'), h('h1', {}, 'Social publishing'),
+        h('p', { class: 'muted' }, 'Manage your connected channels and prepare every post from one workspace.')),
+      h('button', { class: 'btn primary', onclick: async e => { const button = e.currentTarget; button.disabled = true; button.textContent = 'Syncing…'; try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (error) { toast(error.message, 'bad'); } finally { button.disabled = false; button.textContent = 'Sync published articles'; } } }, 'Sync published articles')),
+    summary, channels,
+    h('section', { class: 'social-queue-section' },
+      h('div', { class: 'social-section-heading' }, h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT WORKFLOW'), h('h2', {}, 'Publishing queue'),
+        h('p', { class: 'muted' }, 'Review captions, approve drafts and track published content.'))),
+      list)
+  );
+
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   if (params.get('linkedin') === 'connected') toast('LinkedIn account connected successfully', 'ok');
   if (params.get('linkedin') === 'error') toast('LinkedIn connection failed. Check app products, callback URL and credentials.', 'bad');
@@ -361,6 +436,6 @@ export function socialPostsView() {
     }
   }
   if (params.has('linkedin') || ['facebook','instagram','x','tiktok'].some(k => params.has(k))) history.replaceState(null, '', '#/social');
-  load().catch(e => list.replaceChildren(h('p', { class: 'err' }, e.message)));
+  load().catch(e => replaceChildren(list, h('p', { class: 'err' }, e.message)));
   return root;
 }
