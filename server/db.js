@@ -24,19 +24,34 @@ async function createSqlite(url) {
   return api;
 }
 
+export function isLocalPgHost(url) {
+  const hostname = new URL(url).hostname.toLowerCase();
+  return ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+}
+
 export function normalizePgSslMode(url) {
   const parsed = new URL(url);
   const mode = parsed.searchParams.get('sslmode');
-  // pg-connection-string currently treats these legacy modes as verify-full;
-  // make that intent explicit before the next major version changes semantics.
-  if (['prefer', 'require', 'verify-ca'].includes(mode)) parsed.searchParams.set('sslmode', 'verify-full');
+  // Remote and production databases must use full certificate + hostname
+  // verification. Never let a connection-string flag silently downgrade TLS.
+  if (config.isProd || !isLocalPgHost(parsed)) {
+    parsed.searchParams.set('sslmode', 'verify-full');
+  } else if (['prefer', 'require', 'verify-ca'].includes(mode)) {
+    parsed.searchParams.set('sslmode', 'verify-full');
+  }
   return parsed.toString();
 }
 
 async function createPg(url) {
   let pg; try { pg = (await import('pg')).default; } catch { throw new Error('The "pg" package is not installed. Run: npm install'); }
   const connectionString = normalizePgSslMode(url);
-  const pool = new pg.Pool({ connectionString, max: Number(process.env.DB_POOL_MAX || 5), ssl: /sslmode=disable/.test(connectionString) || /localhost|127\.0\.0\.1/.test(connectionString) ? false : { rejectUnauthorized: true } });
+  const localDevelopmentDatabase = !config.isProd && isLocalPgHost(connectionString)
+    && new URL(connectionString).searchParams.get('sslmode') !== 'verify-full';
+  const pool = new pg.Pool({
+    connectionString,
+    max: Number(process.env.DB_POOL_MAX || 5),
+    ssl: localDevelopmentDatabase ? false : { rejectUnauthorized: true },
+  });
   const wrap = c => ({ dialect: 'postgres', query: (s, p) => c.query(s, (p || []).map(v => v === undefined ? null : v)), exec: s => c.query(s) });
   const api = { ...wrap(pool), tx: async fn => { const c = await pool.connect(); try { await c.query('BEGIN'); const r = await fn(wrap(c)); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); } }, close: () => pool.end() };
   return api;
