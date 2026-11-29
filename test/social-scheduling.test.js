@@ -124,7 +124,7 @@ test('bulk publish queues connected drafts and approved posts, while leaving Tik
   ];
   const queued = [], events = [];
   const db = { async query(sql, params = []) {
-    if (sql.startsWith("SELECT id,platform,status,scheduled_at FROM social_posts WHERE status IN")) return { rows: posts };
+    if (sql.startsWith("SELECT id,platform,status FROM social_posts WHERE status IN")) return { rows: posts };
     if (sql.startsWith("UPDATE social_posts SET status='approved',scheduled_at=")) {
       queued.push({ id: params[2], scheduled_at: params[0], timezone: params[1] });
       return { rowCount: 1, rows: [{ id: params[2] }] };
