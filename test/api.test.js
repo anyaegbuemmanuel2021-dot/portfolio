@@ -614,3 +614,27 @@ test('biography changes are recorded in the admin audit log', async () => {
   assert.equal(after.rows[0].entity, 'biography');
   assert.ok(after.rows[0].admin_id);
 });
+
+
+test('social delivery history endpoint is authenticated and returns persisted event details', async () => {
+  const article = await api('POST', '/api/admin/articles', {
+    title: 'Social Delivery History Test',
+    content_md: 'Delivery history test article',
+    status: 'published'
+  });
+  assert.equal(article.s, 201);
+  const posts = await api('GET', '/api/social/posts');
+  const post = posts.j.data.find(item => item.article_id === article.j.data.id && item.platform === 'facebook');
+  assert.ok(post);
+  const eventId = 'a3c3e31e-4b4b-4a1f-8e45-9b0a00000001';
+  await db.query(
+    'INSERT INTO social_post_events (id,social_post_id,event_type,status,scheduled_at,published_at,details_json,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [eventId, post.id, 'published', 'published', null, '2026-11-29T10:00:00.000Z', JSON.stringify({ platform: 'facebook', published_url: 'https://facebook.com/example' }), '2026-11-29T10:00:00.000Z']
+  );
+  const history = await api('GET', '/api/social/posts/' + post.id + '/history');
+  assert.equal(history.s, 200);
+  assert.equal(history.j.data.events[0].event_type, 'published');
+  assert.equal(history.j.data.events[0].details.published_url, 'https://facebook.com/example');
+  const anonymous = await api('GET', '/api/social/posts/' + post.id + '/history', null, { auth: false });
+  assert.equal(anonymous.s, 401);
+});
