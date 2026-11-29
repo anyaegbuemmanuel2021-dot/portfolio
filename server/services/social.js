@@ -183,6 +183,8 @@ export function socialService(db, { linkedin, oauth } = {}) {
           if (scheduled.getTime() <= Date.now()) throw new HttpError(422, 'Choose a scheduled time in the future.');
           const nextStatus = allowed.status || current.status;
           if (nextStatus !== 'approved') throw new HttpError(409, 'Approve this social post before scheduling it.');
+          const connection = current.platform === 'linkedin' ? await linkedin?.status() : await oauth?.status(current.platform);
+          if (!connection?.connected) throw new HttpError(409, 'Connect ' + current.platform + ' before scheduling this post.');
           allowed.scheduled_at = scheduled.toISOString();
           const timezone = String(input.schedule_timezone || 'Africa/Lagos').trim();
           try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }); }
@@ -261,7 +263,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
           "SELECT id,title,slug,excerpt,publish_at FROM articles WHERE status = 'scheduled' AND publish_at >= $1 AND publish_at < $2 ORDER BY publish_at ASC",
           [start.toISOString(), end.toISOString()],
         ),
-        db.query("SELECT COUNT(*) AS count FROM social_posts WHERE status IN ('draft','approved')"),
+        db.query("SELECT COUNT(*) AS count FROM social_posts WHERE status IN ('draft','approved') AND scheduled_at IS NULL"),
       ]);
       const events = [
         ...postRows.rows.map(row => ({ ...row, type: 'post', status: row.scheduled_at && row.status === 'approved' ? 'scheduled' : row.status })),
