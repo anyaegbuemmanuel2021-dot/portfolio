@@ -42,7 +42,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
       facebook: { permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'], note: 'Connect your Facebook Page. New articles can publish automatically after connection; you can pause automatic posting at any time.' },
       instagram: { permissions: ['instagram_basic', 'instagram_content_publish', 'business_management'], note: 'Connect your Instagram Professional account. New articles with a public featured image can publish automatically; a Facebook Page link is not required.' },
       x: { permissions: ['users.read', 'tweet.read', 'tweet.write', 'offline.access'], note: 'Connect your X account using OAuth 2.0 with PKCE. New article posts can publish automatically after connection.' },
-      tiktok: { permissions: ['user.info.basic', 'video.publish', 'video.upload'], note: 'TikTok remains a creator-confirmed handoff. TikTok requires users to review the post, choose privacy and interaction settings, and expressly consent before each post; its guidelines also reject personal-only upload utilities.' },
+      tiktok: { permissions: ['user.info.basic', 'video.publish', 'video.upload'], note: 'Article drafts use the featured image as a TikTok photo, the article excerpt as the photo title, and the caption with the article summary and link as its description. Inbox uploads still need the creator to finish publishing inside TikTok.' },
     };
     const rows = [];
     for (const platform of ['facebook', 'instagram', 'linkedin', 'x', 'tiktok']) {
