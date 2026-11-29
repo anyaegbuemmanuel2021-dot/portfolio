@@ -75,7 +75,7 @@ export async function buildApp({ db, storage, mailer } = {}) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { app, db, deps } = await buildApp(); const social = deps.social; const server = app.server().listen(config.port, () => log.info('listening', { port: config.port, env: config.env, db: db.dialect }));
   const publishDueArticles = async () => { await deps.articles.publishDue(); };
-  const publishDueSocialPosts = async () => { const result = await social.publishDuePosts({ limit: 10 }); if (result.processed) log.info('scheduled social posts processed', { processed: result.processed, results: result.results }); };
+  const publishDueSocialPosts = async () => { const result = await social.publishDuePosts({ limit: 25 }); if (result.processed) log.info('scheduled social posts processed', { processed: result.processed, results: result.results }); };
   const bg = setInterval(() => {
     publishDueArticles().catch(err => log.error('scheduled article publishing failed', { error: err.message }));
     publishDueSocialPosts().catch(err => log.error('scheduled social publishing failed', { error: err.message }));
