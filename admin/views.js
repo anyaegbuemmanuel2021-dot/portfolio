@@ -1,4 +1,4 @@
-import { h, api, toast, modal, confirmBox, form, table, badge, pager, fmtDate, bytes, lineChart, session } from './ui.js';
+import { h, api, toast, modal, confirmBox, form, table, badge, pager, fmtDate, bytes, lineChart, session, replaceChildren } from './ui.js';
 const T = (k, label, extra = {}) => ({ k, label, ...extra });
 const PUB = T('is_published', 'Published', { type: 'bool', def: true }), ORD = T('sort_order', 'Order', { type: 'number' });
 export const pickImage = () => new Promise(res => { let done = false; const fin = u => { if (!done) { done = true; res(u); } }; const box = h('div', {}); const m = modal('Choose media', box, { onClose: () => fin(null) }); mediaGrid(box, { type: 'image', pick: f => { fin(f.url); m.close(); } }); });
@@ -276,7 +276,7 @@ export function socialPostsView() {
           li.connected ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('POST', '/integrations/linkedin/auto-post', { enabled: !li.auto_post_enabled }); toast(r.data.auto_post_enabled ? 'Automatic LinkedIn posting enabled' : 'Automatic LinkedIn posting paused', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, li.auto_post_enabled ? 'Pause auto-publishing' : 'Enable auto-publishing') : null,
           li.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect LinkedIn? Automatic publishing will stop.', 'Disconnect')) { try { await api('POST', '/integrations/linkedin/disconnect', {}); toast('LinkedIn disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null
         ].filter(Boolean);
-        return channelCard(platform, 'LinkedIn', 'Publish professional updates to your personal LinkedIn profile.', state, li.member_name || 'Emmanuel Anyaegbu', actions, details, Boolean(li.last_error));
+        return channelCard(platform, 'LinkedIn', 'Publish professional updates to your personal LinkedIn profile.', state, li.member_name || (li.connected ? 'LinkedIn member' : 'Not connected'), actions, details, Boolean(li.last_error));
       }
 
       if (platform === 'tiktok') {
