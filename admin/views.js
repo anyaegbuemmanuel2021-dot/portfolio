@@ -53,23 +53,25 @@ export function contentView(tab = 'settings') {
 // ---------- articles ----------
 export function articlesView(id) { return id ? articleEditor(id) : articleList(); }
 function articleList() {
-  const root = h('div', {}), st = { page: 1, status: '', q: '', from: '', to: '', sort: 'updated' }; const list = h('div', {});
+  const root = h('div', {}), st = { page: 1, status: '', q: '', from: '', to: '', sort: 'updated', category_id: '' }; const list = h('div', {});
   const search = h('input', { class: 'grow', type: 'search', placeholder: 'Search article titles and excerpts…', 'aria-label': 'Search articles', oninput: e => { clearTimeout(st.t); st.t = setTimeout(() => { st.q = e.target.value; st.page = 1; load(); }, 300); } });
   const status = h('select', { class: 'grow', 'aria-label': 'Filter by article status', onchange: e => { st.status = e.target.value; st.page = 1; load(); } }, ['', 'draft', 'published', 'scheduled'].map(s => h('option', { value: s }, s ? s[0].toUpperCase() + s.slice(1) : 'All statuses')));
   const from = h('input', { type: 'date', 'aria-label': 'Updated from', title: 'Updated from', onchange: e => { st.from = e.target.value; st.page = 1; load(); } });
+  const category = h('select', { 'aria-label': 'Filter by category', onchange: e => { st.category_id = e.target.value; st.page = 1; load(); } }, h('option', { value: '' }, 'All categories'));
   const to = h('input', { type: 'date', 'aria-label': 'Updated to', title: 'Updated to', onchange: e => { st.to = e.target.value; st.page = 1; load(); } });
   const sort = h('select', { 'aria-label': 'Sort articles', onchange: e => { st.sort = e.target.value; st.page = 1; load(); } }, [['updated','Recently updated'],['oldest','Oldest updated'],['title','Title A–Z']].map(([value,label]) => h('option',{value},label)));
   async function load() {
     const params = new URLSearchParams({ page: String(st.page), limit: '15', sort: st.sort });
-    for (const [key, value] of Object.entries({ status: st.status, q: st.q, from: st.from, to: st.to })) if (value) params.set(key, value);
+    for (const [key, value] of Object.entries({ status: st.status, q: st.q, from: st.from, to: st.to, category_id: st.category_id })) if (value) params.set(key, value);
     try {
       const r = await api('GET', '/admin/articles?' + params.toString());
       list.replaceChildren(table([{ label: 'Title', render: a => h('a', { href: '#/articles/' + a.id }, a.title) }, { label: 'Status', render: a => badge(a.status) }, { label: 'Updated', render: a => fmtDate(a.updated_at) }, { label: '', actions: true, render: a => h('div', { class: 'row' }, a.status === 'published' && h('a', { class: 'btn sm', href: '/articles/' + a.slug, target: '_blank', rel: 'noopener' }, 'View'), h('a', { class: 'btn sm', href: '#/articles/' + a.id, 'aria-label': 'Edit ' + a.title }, 'Edit'), h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`Permanently delete “${a.title}” and its article images, tags and revisions?`, 'Delete article')) { try { await api('DELETE', '/admin/articles/' + a.id); toast('Article deleted', 'ok'); await load(); } catch (e) { toast(e.message || 'Could not delete article', 'bad'); } } } }, 'Delete')) }], r.data, { empty: 'No articles match these filters.' }), pager(r.meta, p => { st.page = p; load(); }));
     } catch (e) { list.replaceChildren(h('p', { class: 'err' }, e.message || 'Could not load articles')); }
   }
-  const clear = h('button', { class: 'btn sm', onclick: () => { st.status = st.q = st.from = st.to = ''; st.sort = 'updated'; st.page = 1; search.value = from.value = to.value = ''; status.value = ''; sort.value = 'updated'; load(); } }, 'Clear filters');
+  const clear = h('button', { class: 'btn sm', onclick: () => { st.status = st.q = st.from = st.to = st.category_id = ''; st.sort = 'updated'; st.page = 1; search.value = from.value = to.value = ''; status.value = category.value = ''; sort.value = 'updated'; load(); } }, 'Clear filters');
   root.append(h('div', { class: 'row between' }, h('div', {}, h('h1', {}, 'Articles'), h('p', { class: 'muted' }, 'Search, organize and manage your published, draft and scheduled content.')), h('a', { class: 'btn primary', href: '#/articles/new' }, '+ New article')),
-    h('section', { class: 'article-filters panel' }, h('div', { class: 'row' }, search, status, sort), h('div', { class: 'row' }, h('label', {}, 'Updated from', from), h('label', {}, 'Updated to', to), clear)), list);
+    h('section', { class: 'article-filters panel' }, h('div', { class: 'row' }, search, status, sort), h('div', { class: 'row' }, category, h('label', {}, 'Updated from', from), h('label', {}, 'Updated to', to), clear)), list);
+  api('GET', '/admin/article_categories?limit=100').then(r => { for (const c of r.data || []) category.append(h('option', { value: c.id }, c.name)); }).catch(e => toast(e.message, 'bad'));
   load(); return root;
 }
 function articleEditor(id) {
