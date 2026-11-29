@@ -92,12 +92,12 @@ test('due scheduled posts fail visibly when the account is disconnected', async 
     }] };
     if (sql.startsWith('INSERT INTO social_post_events')) return { rowCount: 1, rows: [] };
     if (sql.startsWith("UPDATE social_posts SET status='publishing'")) return { rowCount: 1, rows: [{ id: 'scheduled-2' }] };
-    if (sql.startsWith("UPDATE social_posts SET status='failed'")) { updates.push(params[0]); return { rowCount: 1, rows: [] }; }
+    if (sql.startsWith("UPDATE social_posts SET status='draft'")) { updates.push(params[0]); return { rowCount: 1, rows: [] }; }
     throw new Error('Unexpected SQL: ' + sql);
   } };
   const social = socialService(db, { oauth: { status: async () => ({ connected: false }) } });
   const result = await social.publishDuePosts();
-  assert.equal(result.results[0].status, 'failed');
+  assert.equal(result.results[0].status, 'draft');
   assert.match(updates[0], /disconnected/i);
 });
 
@@ -124,7 +124,7 @@ test('bulk publish queues connected drafts and approved posts, while leaving Tik
   ];
   const queued = [], events = [];
   const db = { async query(sql, params = []) {
-    if (sql.startsWith("SELECT id,platform,status FROM social_posts WHERE status IN")) return { rows: posts };
+    if (sql.startsWith("SELECT id,platform,status FROM social_posts WHERE status IN")) return { rows: sql.includes('ANY($1)') ? posts.filter(post => params[0].includes(post.id)) : posts };
     if (sql.startsWith("UPDATE social_posts SET status='approved',scheduled_at=")) {
       queued.push({ id: params[2], scheduled_at: params[0], timezone: params[1] });
       return { rowCount: 1, rows: [{ id: params[2] }] };
@@ -148,4 +148,25 @@ test('bulk publish queues connected drafts and approved posts, while leaving Tik
   assert.match(result.results.find(item => item.id === 'tiktok-draft').reason, /creator-confirmed/i);
   assert.equal(events.length, 2);
   assert.ok(events.every(event => event.event === 'scheduled' && event.details.mode === 'bulk_publish'));
+});
+
+
+test('selected bulk publishing only queues the selected connected drafts', async () => {
+  const posts = [
+    { id: 'chosen', platform: 'facebook', status: 'draft' },
+    { id: 'not-chosen', platform: 'x', status: 'draft' },
+  ];
+  const queued = [];
+  const db = { async query(sql, params = []) {
+    if (sql.startsWith("SELECT id,platform,status FROM social_posts WHERE status IN")) return { rows: posts.filter(post => params[0].includes(post.id)) };
+    if (sql.startsWith("UPDATE social_posts SET status='approved',scheduled_at=")) { queued.push(params[2]); return { rowCount: 1, rows: [{ id: params[2] }] }; }
+    if (sql.startsWith('INSERT INTO social_post_events')) return { rowCount: 1, rows: [] };
+    throw new Error('Unexpected SQL: ' + sql);
+  } };
+  const oauth = { status: async () => ({ connected: true }) };
+  const social = socialService(db, { oauth });
+  const result = await social.queueAllDrafts({ ids: ['chosen'] });
+  assert.deepEqual(queued, ['chosen']);
+  assert.equal(result.queued, 1);
+  assert.equal(result.results[0].id, 'chosen');
 });
