@@ -37,7 +37,19 @@ export function articleService(db, { syncUsage, onPublished = async () => {} }) 
       delete a.content_md; delete a.author_id;
       return (await withTags([a]))[0];
     },
-    async listAdmin({ status, q, page = 1, limit = 20 }) { const w = [], p = []; if (status) { p.push(status); w.push(`status = $${p.length}`); } if (q) { p.push('%' + q + '%'); w.push(`title ILIKE $${p.length}`); } const cl = w.length ? ' WHERE ' + w.join(' AND ') : ''; limit = Math.min(+limit || 20, 100); const total = Number((await db.query(`SELECT COUNT(*) AS c FROM articles${cl}`, p)).rows[0].c); const rows = (await db.query(`SELECT id,title,slug,status,excerpt,featured_image_url,published_at,publish_at,updated_at FROM articles${cl} ORDER BY updated_at DESC LIMIT ${limit} OFFSET ${(Math.max(parseInt(page) || 1, 1) - 1) * limit}`, p)).rows; return { rows, total, page: +page, limit }; },
+    async listAdmin({ status, q, from, to, sort = 'updated', page = 1, limit = 20 }) {
+      const w = [], p = [];
+      if (status) { if (!['draft', 'published', 'scheduled'].includes(status)) throw new HttpError(422, 'Invalid article status filter'); p.push(status); w.push(`status = ${p.length}`); }
+      if (q) { p.push('%' + String(q).trim().slice(0, 200) + '%'); w.push(`(title ILIKE ${p.length} OR excerpt ILIKE ${p.length})`); }
+      if (from) { p.push(from); w.push(`DATE(updated_at) >= DATE(${p.length})`); }
+      if (to) { p.push(to); w.push(`DATE(updated_at) <= DATE(${p.length})`); }
+      const cl = w.length ? ' WHERE ' + w.join(' AND ') : '';
+      const safeLimit = Math.min(Math.max(+limit || 20, 1), 100), safePage = Math.max(parseInt(page, 10) || 1, 1);
+      const order = sort === 'oldest' ? 'updated_at ASC' : sort === 'title' ? 'LOWER(title) ASC' : 'updated_at DESC';
+      const total = Number((await db.query(`SELECT COUNT(*) AS c FROM articles${cl}`, p)).rows[0].c);
+      const rows = (await db.query(`SELECT id,title,slug,status,excerpt,featured_image_url,published_at,publish_at,updated_at FROM articles${cl} ORDER BY ${order} LIMIT ${safeLimit} OFFSET ${(safePage - 1) * safeLimit}`, p)).rows;
+      return { rows, total, page: safePage, limit: safeLimit };
+    },
     async getAdmin(id) { const a = (await db.query('SELECT * FROM articles WHERE id = $1', [id])).rows[0]; if (!a) throw new HttpError(404, 'Article not found'); return (await withTags([a]))[0]; },
     async save(id, d, adminId) {
       const html = renderMarkdown(d.content_md || ''); const t = now(); let status = d.status || 'draft';
