@@ -78,13 +78,17 @@ export function socialService(db, { linkedin, oauth } = {}) {
     const claim = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','approved','failed') RETURNING id", [now(), post.id]);
     if (!claim.rowCount) return { skipped: true, reason: 'LinkedIn post is already being processed' };
     try {
+      await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform: 'linkedin', mode: 'automatic' });
       const result = await linkedin.publishPost(post.caption, { source: post.link_url, title: post.article_title, description: post.article_excerpt || post.article_title, image: post.article_image || firstImage(post.article_content_html) });
       const warning = result.thumbnail_warning || null;
       await db.query("UPDATE social_posts SET status='published',published_url=$1,last_error=$2,published_at=$3,updated_at=$3 WHERE id=$4", [result.published_url, warning, now(), post.id]);
+      await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform: 'linkedin', provider_post_id: result.post_urn || null, published_url: result.published_url || null, warning });
       return { status: 'published', published_url: result.published_url, post_urn: result.post_urn, ...(warning ? { warning } : {}) };
     } catch (error) {
-      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [String(error.message || 'LinkedIn publishing failed').slice(0, 1000), now(), post.id]);
-      return { status: 'failed', error: String(error.message || 'LinkedIn publishing failed').slice(0, 1000) };
+      const message = String(error.message || 'LinkedIn publishing failed').slice(0, 1000);
+      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform: 'linkedin', error: message });
+      return { status: 'failed', error: message };
     }
   }
 
@@ -101,13 +105,16 @@ export function socialService(db, { linkedin, oauth } = {}) {
     if (platform === 'instagram' && !mediaUrl) {
       const message = 'Instagram auto-publishing requires a public featured image or video on the article.';
       await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform, error: message });
       return { status: 'failed', error: message };
     }
     const claim = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','failed') RETURNING id", [now(), post.id]);
     if (!claim.rowCount) return { skipped: true, reason: 'Social post is already being processed or is not a draft' };
     try {
+      await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform, mode: 'automatic' });
       const result = await oauth.publish(platform, { caption: post.caption, mediaUrl, linkUrl: post.link_url });
       await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4", [result.id || null, result.url || null, now(), post.id]);
+      await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform, provider_post_id: result.id || null, published_url: result.url || null });
       return { status: 'published', published_url: result.url || null, provider_id: result.id || null };
     } catch (error) {
       const message = String(error.message || (platform + ' publishing failed')).slice(0, 1000);
