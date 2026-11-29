@@ -4,7 +4,7 @@ const redirect = location => ({ __raw: true, status: 302, headers: { Location: l
 const providers = ['facebook', 'instagram', 'x', 'tiktok'];
 
 export function explainOAuthCallbackError(provider, message) {
-  const raw = String(message || 'Provider authorization failed').replace(/[\\u0000-\\u001f]/g, ' ').slice(0, 700);
+  const raw = String(message || 'Provider authorization failed').replace(/[\u0000-\u001f]/g, ' ').slice(0, 700);
   if (provider !== 'instagram' || !/permissions? error/i.test(raw)) return raw;
   return 'Meta rejected the Instagram permissions during authorization. In Meta for Developers, open Facebook Login for Business → Configurations and edit the Instagram-only configuration whose ID is stored as META_INSTAGRAM_LOGIN_CONFIG_ID. Confirm it uses a System-user access token, includes your Instagram Professional account as an asset, and grants instagram_basic, instagram_content_publish and business_management. Save the configuration and reconnect. If the account connecting is not an app admin, developer or tester, check that the required permissions have Advanced Access and the app is Live. A Facebook Page is not required for this Instagram Unified Login flow. Meta returned: ' + raw;
 }
