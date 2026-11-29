@@ -214,14 +214,33 @@ async function dashboard() {
 }
 const db_bar = b => b == null ? null : h('div', {}, h('div', { class: 'help' }, `Neon free tier ≈ 0.5–1 GB (verify current limits): ${(b / 1073741824 * 100).toFixed(1)}% of 1 GB`), h('progress', { max: 100, value: Math.min(100, b / 1073741824 * 100), 'aria-label': 'Database usage' }));
 
+// Reusable, keyboard-accessible visibility control for password inputs.
+function passwordVisibility(input, description) {
+  const toggle = h('button', {
+    class: 'password-toggle', type: 'button',
+    'aria-label': 'Show ' + description,
+    'aria-controls': input.id,
+    'aria-pressed': 'false',
+    onclick: () => {
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      toggle.textContent = visible ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-label', (visible ? 'Hide ' : 'Show ') + description);
+      toggle.setAttribute('aria-pressed', String(visible));
+    }
+  }, 'Show');
+  const wrap = h('div', { class: 'password-field' }, input, toggle);
+  return wrap;
+}
+
 // ---------- security & system ----------
 function systemView(tab = 'security') {
   const tabs = { security: 'Security', backups: 'Backups & migration', audit: 'Audit & logs' }; const body = h('div', { class: 'panel' });
   const views = {
     security: async () => {
-      const me = (await api('GET', '/auth/me')).data.admin; const ss = (await api('GET', '/auth/sessions')).data; const cur = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Current password' }), nxt = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'New password' });
+      const me = (await api('GET', '/auth/me')).data.admin; const ss = (await api('GET', '/auth/sessions')).data; const cur = h('input', { id: 'system-current-password', type: 'password', autocomplete: 'current-password', 'aria-label': 'Current password' }), nxt = h('input', { id: 'system-new-password', type: 'password', autocomplete: 'new-password', 'aria-label': 'New password' });
       {
-        body.append(h('h2', {}, 'Change password'), h('label', {}, 'Current password'), cur, h('label', {}, 'New password (12+ chars, upper, lower, digit)'), nxt, h('p', {}, h('button', { class: 'btn primary', onclick: async () => { await api('POST', '/auth/password', { current: cur.value, next: nxt.value }).then(() => { toast('Password changed; other sessions signed out', 'ok'); cur.value = nxt.value = ''; }, e => toast(e.message, 'bad')); } }, 'Change password')),
+        body.append(h('h2', {}, 'Change password'), h('label', {}, 'Current password'), passwordVisibility(cur, 'current password'), h('label', {}, 'New password (12+ chars, upper, lower, digit)'), passwordVisibility(nxt, 'new password'), h('p', {}, h('button', { class: 'btn primary', onclick: async () => { await api('POST', '/auth/password', { current: cur.value, next: nxt.value }).then(() => { toast('Password changed; other sessions signed out', 'ok'); cur.value = nxt.value = ''; }, e => toast(e.message, 'bad')); } }, 'Change password')),
           h('h2', {}, 'Active sessions'), table([{ label: 'Device', k: 'user_agent' }, { label: 'Signed in', render: s => fmtDate(s.created_at) }, { label: 'Last seen', render: s => fmtDate(s.last_seen_at) }, { label: '', render: s => s.current ? badge('ok') : '' }], ss), h('p', {}, h('button', { class: 'btn', onclick: async () => { await api('POST', '/auth/sessions/revoke-others'); toast('Other sessions revoked', 'ok'); render(); } }, 'Sign out other sessions')));
       }
     },
