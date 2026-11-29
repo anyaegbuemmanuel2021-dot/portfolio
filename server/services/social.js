@@ -135,7 +135,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
       for (const row of rows) count += (await enqueueArticle(row.id)).length;
       return count;
     },
-    async list({ status, platform, q, from, to, page = 1, limit = 20 } = {}) {
+    async list({ status, platform, q, from, to, page = 1, limit = 50 } = {}) {
       const where = [], params = [];
       if (status) {
         if (!['draft', 'approved', 'publishing', 'published', 'failed', 'paused'].includes(status)) throw new HttpError(422, 'Unsupported social post status');
