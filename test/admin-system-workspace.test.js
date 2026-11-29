@@ -20,5 +20,6 @@ test('security password fields have accessible show and hide controls', () => {
   assert.match(app, /function passwordVisibility\s*\(/);
   assert.match(app, /passwordVisibility\(cur,/);
   assert.match(app, /passwordVisibility\(nxt,/);
+  assert.match(app, /passwordVisibility\(np,/);
   assert.match(app, /aria-pressed/);
 });
