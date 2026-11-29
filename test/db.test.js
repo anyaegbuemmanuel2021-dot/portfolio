@@ -44,3 +44,14 @@ test('legacy PostgreSQL SSL modes are normalized to explicit full certificate ve
   assert.equal(isLocalPgHost('postgres://db.example.com/portfolio?password=localhost'), false);
   assert.equal(new URL(normalizePgSslMode('postgres://localhost/portfolio?sslmode=disable')).searchParams.get('sslmode'), 'disable');
 });
+
+
+test('production PostgreSQL configuration overrides TLS downgrade flags, including loopback URLs', async () => {
+  const { config } = await import('../server/config.js');
+  const wasProduction = config.isProd;
+  config.isProd = true;
+  try {
+    assert.equal(new URL(normalizePgSslMode('postgres://localhost/portfolio?sslmode=disable')).searchParams.get('sslmode'), 'verify-full');
+    assert.equal(new URL(normalizePgSslMode('postgres://db.example.com/portfolio?sslmode=disable')).searchParams.get('sslmode'), 'verify-full');
+  } finally { config.isProd = wasProduction; }
+});
