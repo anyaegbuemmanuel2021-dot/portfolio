@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.AUTH_SECRET = 'test-secret-test-secret-test-secret-123';
-const { buildLinkedInPost, encryptLinkedInToken, decryptLinkedInToken, linkedinService, resolveLinkedInThumbnailUrl } = await import('../server/services/linkedin.js');
+const { buildLinkedInPost, encryptLinkedInToken, decryptLinkedInToken, linkedinService, resolveLinkedInThumbnailUrl, validateLinkedInUploadUrl, readLimitedBody } = await import('../server/services/linkedin.js');
 
 test('LinkedIn post payload publishes as the authenticated personal member', () => {
   const payload = buildLinkedInPost('urn:li:person:abc123', 'New article\n\nRead more: https://example.com/article', { source: 'https://example.com/article', title: 'New article', description: 'An article summary' });
@@ -110,4 +110,26 @@ test('LinkedIn OAuth state and credentials use the portfolio site_settings table
     if (previousId === undefined) delete process.env.LINKEDIN_CLIENT_ID; else process.env.LINKEDIN_CLIENT_ID = previousId;
     if (previousSecret === undefined) delete process.env.LINKEDIN_CLIENT_SECRET; else process.env.LINKEDIN_CLIENT_SECRET = previousSecret;
   }
+});
+
+
+test('LinkedIn thumbnail upload URLs are restricted to HTTPS LinkedIn-controlled hosts', () => {
+  assert.equal(validateLinkedInUploadUrl('https://www.linkedin.com/dms-uploads/example?signature=abc'), 'https://www.linkedin.com/dms-uploads/example?signature=abc');
+  assert.equal(validateLinkedInUploadUrl('https://media.licdn.com/upload/example'), 'https://media.licdn.com/upload/example');
+  for (const value of [
+    'http://www.linkedin.com/upload',
+    'https://attacker.example/upload',
+    'https://www.linkedin.com.attacker.example/upload',
+    'https://user:pass@www.linkedin.com/upload',
+    'https://www.linkedin.com:8443/upload',
+    'not a URL',
+  ]) assert.throws(() => validateLinkedInUploadUrl(value), /untrusted|invalid/i);
+});
+
+
+test('LinkedIn thumbnail response bodies are streamed with a hard byte limit', async () => {
+  const response = new Response(new Uint8Array([1, 2, 3, 4, 5]));
+  await assert.rejects(() => readLimitedBody(response, 4), /8 MB limit/);
+  const accepted = await readLimitedBody(new Response(new Uint8Array([1, 2, 3])), 4);
+  assert.deepEqual([...accepted], [1, 2, 3]);
 });
