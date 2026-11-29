@@ -62,7 +62,7 @@ export async function buildApp({ db, storage, mailer } = {}) {
         if (!trustedOrigins.has(origin)) throw new HttpError(403, 'Cross-origin request blocked');
       }
     }
-    if (opts.auth && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(m)) {
+    if (config.isProd && opts.auth && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(m)) {
       const trustedOrigins = new Set([new URL(config.siteUrl).origin, ...config.allowedOrigins]);
       if (!isAllowedRequestOrigin(ctx.req.headers, trustedOrigins)) throw new HttpError(403, 'Authenticated changes must come from the trusted portfolio origin.');
     }
