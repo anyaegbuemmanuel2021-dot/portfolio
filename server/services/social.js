@@ -235,8 +235,8 @@ export function socialService(db, { linkedin, oauth } = {}) {
           [now(), post.id],
         );
         if (!claimed.rowCount) continue;
-        await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform: post.platform, scheduled_at: post.scheduled_at || null });
         try {
+          await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform: post.platform, scheduled_at: post.scheduled_at || null });
           let result;
           if (post.platform === 'linkedin') {
             const connection = await linkedin?.status();
