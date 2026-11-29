@@ -56,12 +56,14 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     const result = await oauth.publishStatus('tiktok', row.provider_post_id);
     if (result.published) {
       await db.query("UPDATE social_posts SET status='published',published_url=$1,last_error=NULL,published_at=$2,updated_at=$2 WHERE id=$3", [result.url || null, new Date().toISOString(), row.id]);
+      await social.recordEvent(row.id, 'published', { status: 'published', published_at: new Date().toISOString() }, { platform: 'tiktok', provider_status: result.status, published_url: result.url || null });
       await auth.audit(ctx, 'publish_confirmed', 'social_post', row.id, { platform: 'tiktok', provider_status: result.status });
       return { status: 'published', checked: true, published_url: result.url || null };
     }
     if (result.failed) {
       const error = String(result.detail || 'TikTok could not publish this video').slice(0, 1000);
       await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [error, new Date().toISOString(), row.id]);
+      await social.recordEvent(row.id, 'publish_failed', { status: 'failed' }, { platform: 'tiktok', error });
       return { status: 'failed', checked: true, error };
     }
     return { status: 'publishing', checked: true, provider_status: result.status, message: 'TikTok is still processing this video.' };
