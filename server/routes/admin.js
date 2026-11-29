@@ -29,6 +29,14 @@ export function adminRoutes(app, { db, auth, articles, media, leads, email, ads,
   app.get('/api/social/summary', g('articles'), () => social.summary());
   app.patch('/api/social/posts/:id', g('articles'), async ctx => { const post = await social.update(ctx.params.id, ctx.body || {}); await auth.audit(ctx, 'update', 'social_post', post.id, { platform: post.platform, status: post.status, scheduled_at: post.scheduled_at || null }); return post; });
   app.post('/api/social/sync', g('articles'), async ctx => { const created = await social.syncPublishedArticles(); await auth.audit(ctx, 'sync', 'social_outbox', null, { created }); return { created }; });
+  app.post('/api/social/publish-all', g('articles'), async ctx => {
+    const result = await social.queueAllDrafts({ limit: ctx.body?.limit });
+    await auth.audit(ctx, 'bulk_publish_queue', 'social_outbox', null, {
+      queued: result.queued, skipped: result.skipped, queued_by_platform: result.queued_by_platform,
+      skipped_by_platform: result.skipped_by_platform,
+    });
+    return { status: 202, data: result };
+  });
   // ---- settings & biography ----
   app.get('/api/admin/settings', g('content'), async () => ({ ...(await settings.all()) }));
   app.put('/api/admin/settings', g('content'), async ctx => { const ok = ['site_title', 'site_tagline', 'contact_email', 'contact_phone', 'contact_location', 'education', 'portfolio_url', 'whatsapp_number', 'footer_tagline', 'footer_text', 'contact_intro', 'service_cta_title', 'service_cta_body', 'about_story_1', 'about_story_2', 'about_story_3', 'about_story_4', 'certifications_json', 'pricing_json', 'process_json', 'seo_default_title', 'seo_default_description', 'canonical_base', 'page_home_visible', 'page_about_visible', 'page_projects_visible', 'page_services_visible', 'page_articles_visible', 'page_contact_visible']; for (const [k, v] of Object.entries(ctx.body || {})) if (ok.includes(k)) await settings.set(k, String(v).slice(0, 12000)); app.invalidate(); await auth.audit(ctx, 'update', 'settings'); return settings.all(); });
