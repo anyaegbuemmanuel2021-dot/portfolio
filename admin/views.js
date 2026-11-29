@@ -282,7 +282,7 @@ export function socialPostsView() {
       const privacy = h('select', { 'aria-label': 'TikTok privacy setting' },
         [h('option', { value: '' }, 'Choose privacy setting'), ...(tiktokCreator?.privacy_level_options || []).map(value => h('option', { value }, ({ PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' })[value] || value))]);
       const mediaType = h('select', { 'aria-label': 'TikTok media type' }, h('option', { value: 'photo' }, 'Photo post'), h('option', { value: 'video' }, 'Video post'));
-      mediaType.value = /\\.(mp4|mov|webm)(?:$|\\?)/i.test(media.value) ? 'video' : 'photo';
+      mediaType.value = /\.(mp4|mov|webm)(?:$|\?)/i.test(media.value) ? 'video' : 'photo';
       const allowComments = h('input', { type: 'checkbox', 'aria-label': 'Allow comments' });
       const allowDuet = h('input', { type: 'checkbox', 'aria-label': 'Allow Duet' });
       const allowStitch = h('input', { type: 'checkbox', 'aria-label': 'Allow Stitch' });
@@ -298,7 +298,7 @@ export function socialPostsView() {
         if (!tiktokConnection?.connected) return toast('Connect your TikTok account first.', 'bad');
         if (tiktokDirectPost && !tiktokCreator?.privacy_level_options?.includes(privacy.value)) return toast('Choose a privacy setting returned by TikTok.', 'bad');
         if (!tiktokDirectPost && !tiktokCanUpload) return toast('TikTok authorization is missing video.upload or video.publish. Reconnect after enabling a Content Posting API scope.', 'bad');
-        if (!media.value || !/^https:\\/\\//i.test(media.value)) return toast('Add a public HTTPS image or video URL.', 'bad');
+        if (!media.value || !/^https:\/\//i.test(media.value)) return toast('Add a public HTTPS image or video URL.', 'bad');
         if (!consent.checked) return toast("Confirm TikTok's Music Usage Confirmation before publishing.", 'bad');
         try {
           await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, media_url: media.value, status: 'approved' });
