@@ -25,7 +25,7 @@ test('security posture flags weak or missing production controls', () => {
     isProd: true, authSecret: 'short', sessionHours: 48, siteUrl: 'http://portfolio.example',
     allowedOrigins: [], enforceSiteHost: false, turnstile: { siteKey: '', secretKey: '' },
   }, {});
-  for (const key of ['auth_secret', 'secure_cookies', 'host_validation', 'turnstile', 'session_lifetime']) {
+  for (const key of ['auth_secret', 'https_origin', 'host_validation', 'turnstile', 'session_lifetime']) {
     assert.equal(report.find(x => x.key === key).status, 'action_required', key);
   }
 });
