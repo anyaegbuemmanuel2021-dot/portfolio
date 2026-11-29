@@ -74,7 +74,6 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     if (!row) throw new HttpError(404, 'Social draft not found');
     if (row.platform === 'linkedin') throw new HttpError(400, 'Use the LinkedIn publish/retry action for LinkedIn posts.');
     if (!['draft','approved','failed'].includes(row.status)) throw new HttpError(409, 'This post is already being processed or cannot be published from its current status.');
-    if (row.status !== 'approved') await db.query("UPDATE social_posts SET status='approved',last_error=NULL,updated_at=$1 WHERE id=$2", [new Date().toISOString(), row.id]);
     const connection = await oauth.status(row.platform);
     if (!connection.connected) throw new HttpError(409, row.platform + ' is not connected or its access has expired. Connect the account before publishing.');
     if (row.platform === 'tiktok') {
@@ -91,6 +90,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
         }
       }
     }
+    if (row.status !== 'approved') await db.query("UPDATE social_posts SET status='approved',last_error=NULL,updated_at=$1 WHERE id=$2", [new Date().toISOString(), row.id]);
     const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status='approved' RETURNING id", [new Date().toISOString(), row.id]);
     if (!claimed.rowCount) throw new HttpError(409, 'This post is already being processed or is not approved.');
     try {
