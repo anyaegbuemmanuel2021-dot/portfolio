@@ -71,7 +71,7 @@ npm audit --audit-level=high
 npm run deploy:check
 ```
 
-This repository currently has no npm lockfile, so `npm install` resolves the dependency ranges at install time rather than reproducing a pinned dependency tree. Adding and maintaining a committed lockfile is a remaining supply-chain improvement; switch CI to `npm ci` after one is added and validated.
+The committed `package-lock.json` pins the full dependency tree. Use `npm ci` for installs and review lockfile changes through pull requests; the lockfile workflow regenerates the file without running package lifecycle scripts.
 
 Then verify manually in a staging deployment:
 
