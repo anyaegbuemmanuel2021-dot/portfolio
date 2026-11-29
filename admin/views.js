@@ -377,6 +377,15 @@ export function socialPostsView(view = 'overview') {
         [h('option', { value: '' }, 'Choose privacy setting'), ...(tiktokCreator?.privacy_level_options || []).map(value => h('option', { value }, ({ PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' })[value] || value))]);
       const mediaType = h('select', { 'aria-label': 'TikTok media type' }, h('option', { value: 'photo' }, 'Photo post'), h('option', { value: 'video' }, 'Video post'));
       mediaType.value = /\.(mp4|mov|webm)(?:$|\?)/i.test(media.value) ? 'video' : 'photo';
+      const mediaPreview = h('img', { class: 'social-tiktok-media-preview', alt: (post.article_title || 'Article') + ' photo preview', loading: 'lazy' });
+      const syncMediaPreview = () => {
+        const show = mediaType.value === 'photo' && /^https:\/\//i.test(media.value);
+        mediaPreview.hidden = !show;
+        if (show && mediaPreview.src !== media.value) mediaPreview.src = media.value;
+      };
+      media.addEventListener('input', syncMediaPreview);
+      mediaPreview.addEventListener('error', () => { mediaPreview.hidden = true; });
+      syncMediaPreview();
       const allowComments = h('input', { type: 'checkbox', 'aria-label': 'Allow comments' });
       const allowDuet = h('input', { type: 'checkbox', 'aria-label': 'Allow Duet' });
       const allowStitch = h('input', { type: 'checkbox', 'aria-label': 'Allow Stitch' });
@@ -386,7 +395,7 @@ export function socialPostsView(view = 'overview') {
         allowDuet.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.duet_disabled);
         allowStitch.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.stitch_disabled);
       };
-      mediaType.addEventListener('change', syncTikTokControls);
+      mediaType.addEventListener('change', () => { syncTikTokControls(); syncMediaPreview(); });
       syncTikTokControls();
       const save = async next => {
         try {
@@ -419,6 +428,7 @@ export function socialPostsView(view = 'overview') {
         post.platform === 'tiktok' ? h('div', { class: 'social-tiktok-options' },
           h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
+          mediaType.value === 'photo' ? h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview) : null,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
           h('p', { class: 'help' }, 'For PULL_FROM_URL, verify your media domain in TikTok Developer → URL properties. Article featured image is prefilled when available.'),
           tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy) : null,
