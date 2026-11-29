@@ -90,8 +90,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
         }
       }
     }
-    if (row.status !== 'approved') await db.query("UPDATE social_posts SET status='approved',last_error=NULL,updated_at=$1 WHERE id=$2", [new Date().toISOString(), row.id]);
-    const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status='approved' RETURNING id", [new Date().toISOString(), row.id]);
+    const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','approved','failed') RETURNING id", [new Date().toISOString(), row.id]);
     if (!claimed.rowCount) throw new HttpError(409, 'This post is already being processed or is not approved.');
     try {
       await social.recordEvent(row.id, 'publishing_started', { status: 'publishing' }, { platform: row.platform, mode: 'manual' });
