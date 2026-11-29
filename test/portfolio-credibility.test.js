@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const root = process.cwd();
 const read = (path) => readFileSync(join(root, path), 'utf8');
 
-test('public identity uses accurate frontend and digital-content positioning', () => {
+test('public identity uses accurate web-development and digital-content positioning', () => {
   const home = read('public/index.html');
   const about = read('public/about.html');
   const resume = read('public/resume.html');
@@ -14,31 +14,31 @@ test('public identity uses accurate frontend and digital-content positioning', (
   for (const [page, html] of [['homepage', home], ['about page', about], ['resume', resume]]) {
     assert.doesNotMatch(html, /Full-Stack Developer|Full-Stack Development|Backend Developer/i, page + ' must not overstate current professional positioning');
   }
-  assert.match(home, /Frontend Developer/);
+  assert.match(home, /Web Developer/);
   assert.match(home, /AI-assisted promotional videos/);
   assert.match(about, /HTML5/);
   assert.match(about, /CSS3/);
   assert.match(resume, /JavaScript fundamentals/);
-  assert.match(seed, /site_title: 'Anyaegbu Emmanuel Ikenna — Frontend Developer/);
+  assert.match(seed, /site_title: 'Anyaegbu Emmanuel Ikenna — Web Developer/);
   assert.doesNotMatch(seed, /site_title:.*Full-Stack Developer/);
   assert.doesNotMatch(home, /Happy Clients|Years Coding|data-count=/);
 });
 
-test('CMS sanitizes older saved biography text before showing it on the public profile', () => {
+test('CMS preserves accurate full-stack project descriptions when showing public profile content', () => {
   const cms = read('public/assets/js/cms.js');
-  assert.match(cms, /frontend and backend web development/);
-  assert.match(cms, /web development projects/);
+  assert.match(cms, /return String\(value == null \? '' : value\)/);
+  assert.doesNotMatch(cms, /replace\(\/full\[\\s-\]\?stack/);
 });
 
-test('profile and service copy distinguishes current frontend delivery from backend project exposure', () => {
+test('profile and service copy uses web-development positioning and removes separate design services', () => {
   const about = read('public/about.html');
   const services = read('public/services.html');
   const resume = read('public/resume.html');
-  assert.match(services, /frontend/i);
-  assert.match(services, /current delivery focus is frontend websites/i);
-  assert.doesNotMatch(services, /backend development services|full-stack development services/i);
-  assert.match(about, /backend and database development are learning areas/i);
-  assert.match(resume, /backend and database development are not presented as independent services/i);
+  assert.match(services, /services-list/);
+  assert.doesNotMatch(services, /UI\/UX design/i);
+  assert.doesNotMatch(services, /Responsive Web Design/i);
+  assert.match(about, /focused on web development/i);
+  assert.match(resume, /web application development/i);
 });
 
 test('remaining public metadata and fallback footers do not advertise backend/full-stack services', () => {
@@ -47,13 +47,13 @@ test('remaining public metadata and fallback footers do not advertise backend/fu
   const article = read('public/article.html');
   const articles = read('public/articles.html');
   for (const [page, html] of [['contact', contact], ['projects', projects]]) {
-    assert.doesNotMatch(html, /full[ -]?stack developer|full[ -]?stack web development|backend functionality/i, page + ' metadata must reflect the current frontend-first offer');
+    assert.doesNotMatch(html, /frontend developer|frontend websites/i, page + ' metadata must use web-development positioning');
   }
   for (const [page, html] of [['contact', contact], ['projects', projects], ['article', article], ['articles', articles]]) {
     assert.doesNotMatch(html, /Full-Stack Developer|Frontend & Backend/i, page + ' fallback footer must not claim full-stack delivery');
   }
-  assert.match(contact, /frontend websites, responsive interfaces/i);
-  assert.match(projects, /frontend website projects/i);
+  assert.match(contact, /website development, web applications/i);
+  assert.match(projects, /web development projects/i);
 });
 
 test('about page lists demonstrable skills without arbitrary proficiency percentages', () => {
@@ -168,4 +168,30 @@ test('public article page has no empty-state copy or admin manager link and card
   assert.match(css, /grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*320px\),\s*360px\)\)/);
   assert.match(css, /justify-content:\s*start/);
   assert.match(css, /max-width:\s*360px/);
+});
+
+
+test('homepage project total is editable through admin settings and public CMS data', () => {
+  const home = read('public/index.html');
+  const cms = read('public/assets/js/cms.js');
+  const admin = read('admin/views.js');
+  const route = read('server/routes/admin.js');
+  const publicRoute = read('server/routes/public.js');
+  assert.match(home, /data-cms-setting="project_count"/);
+  assert.match(admin, /T\('project_count', 'Projects completed/);
+  assert.match(route, /'project_count'/);
+  assert.match(publicRoute, /'project_count'/);
+  assert.match(cms, /key === 'project_count'/);
+});
+
+test('services page is rendered from the admin-managed catalogue without standalone design services', () => {
+  const services = read('public/services.html');
+  const cms = read('public/assets/js/cms.js');
+  const migration = read('server/migrations/014_web_development_positioning.sql');
+  assert.match(services, /services-offer-grid services-list/);
+  assert.match(cms, /function renderServices\(rows\)/);
+  assert.match(migration, /responsive-web-design/);
+  assert.match(migration, /ui-ux-design/);
+  assert.match(migration, /Social Media Management/);
+  assert.match(migration, /Digital Advertising/);
 });

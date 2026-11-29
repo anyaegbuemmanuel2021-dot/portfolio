@@ -5,7 +5,7 @@
   var $ = function (s, root) { return (root || document).querySelector(s); };
   var $$ = function (s, root) { return Array.prototype.slice.call((root || document).querySelectorAll(s)); };
   var text = function (el, value) { if (el && value != null && value !== '') el.textContent = String(value); };
-  var safeCopy = function (value) { return String(value || '').replace(/full[\s-]?stack\s+developer/gi, 'Frontend Developer').replace(/full[\s-]?stack\s+development/gi, 'Frontend Development').replace(/full[\s-]?stack\s+projects?/gi, 'web development projects').replace(/frontend and backend web development/gi, 'frontend web development').replace(/frontend and backend/gi, 'frontend').replace(/backend-powered applications/gi, 'responsive websites and digital content').replace(/\b(Node\.?js|PostgreSQL|Django|GraphQL|Redis|WebRTC)\b/gi, 'backend technologies (currently learning)').replace(/I also hold certifications[^.]*\./gi, 'I continue to build skills through practical project work.'); };
+  var safeCopy = function (value) { return String(value == null ? '' : value); };
   var safeUrl = function (value) { try { var u = new URL(String(value || ''), location.href); return /^(https?:|mailto:|tel:)$/.test(u.protocol) ? u.href : '#'; } catch (_) { return '#'; } };
   var esc = function (value) { return String(value || '').replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]); }); };
   var list = function (v) { if (Array.isArray(v)) return v; return String(v || '').split(/[,|]/).map(function (x) { return x.trim(); }).filter(Boolean); };
@@ -34,16 +34,24 @@
     body.append(tags, h, d, actions); card.append(thumb, body); return card;
   }
   function renderServices(rows) {
-    var root = $('.services-list'); if (!root || !rows.length) return;
-    root.replaceChildren(); rows.forEach(function (s, i) { var row = document.createElement('div'); row.className = 'service-row';
-      var num = document.createElement('span'); num.className = 'service-row__num'; num.textContent = String(i + 1).padStart(2, '0');
-      var content = document.createElement('div'); var h = document.createElement('h3'); h.className = 'service-row__title'; if (s.icon && /^fa-[a-z0-9-]+(?:\s+fa-[a-z0-9-]+)*$/i.test(s.icon)) { var serviceIcon = document.createElement('i'); serviceIcon.className = s.icon; serviceIcon.setAttribute('aria-hidden', 'true'); h.appendChild(serviceIcon); h.appendChild(document.createTextNode(' ')); } h.appendChild(document.createTextNode(safeCopy(s.title)));
-      var p = document.createElement('p'); p.className = 'service-row__desc'; p.textContent = safeCopy(s.description || s.summary || '');
-      var tags = document.createElement('div'); tags.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)';
-      list(s.tags).forEach(function (v) { var t = document.createElement('span'); t.className = 'tag'; t.textContent = v; tags.appendChild(t); });
-      content.append(h, p); if (tags.childNodes.length) content.appendChild(tags);
-      if (s.slug) { var details = document.createElement('a'); details.className = 'btn btn--ghost btn--sm'; details.href = '/services/' + encodeURIComponent(s.slug); details.textContent = 'Service details'; details.style.cssText = 'display:inline-flex;margin-top:var(--space-3)'; content.appendChild(details); }
-      var arrow = document.createElement('span'); arrow.className = 'service-row__arrow'; var arrowIcon = document.createElement('i'); arrowIcon.className = 'fa-solid fa-arrow-right'; arrowIcon.setAttribute('aria-hidden', 'true'); arrow.appendChild(arrowIcon); row.append(num, content, arrow); root.appendChild(row);
+    var root = $('.services-list'); if (!root || !Array.isArray(rows)) return;
+    var visible = rows.filter(function (s) { return !/^(responsive web design|ui\/?ux design)$/i.test(String(s.title || '').trim()); });
+    root.replaceChildren();
+    visible.forEach(function (s, i) {
+      var card = document.createElement('article'); card.className = 'services-offer';
+      if (i === 0) card.classList.add('services-offer--featured');
+      var index = document.createElement('span'); index.className = 'services-offer__index'; index.textContent = String(i + 1).padStart(2, '0');
+      var icon = document.createElement('span'); icon.className = 'services-offer__icon';
+      if (s.icon && /^fa-[a-z0-9-]+(?:\s+fa-[a-z0-9-]+)*$/i.test(s.icon)) { var glyph = document.createElement('i'); glyph.className = s.icon; glyph.setAttribute('aria-hidden', 'true'); icon.appendChild(glyph); }
+      var type = document.createElement('p'); type.className = 'services-offer__type'; type.textContent = s.price_note || (i === 0 ? 'CORE SERVICE · WEB DEVELOPMENT' : 'DIGITAL SERVICE');
+      var heading = document.createElement('h3'); heading.textContent = safeCopy(s.title);
+      var description = document.createElement('p'); description.textContent = safeCopy(s.description || s.summary || '');
+      card.append(index, icon, type, heading, description);
+      var tags = list(s.tags);
+      if (tags.length) { var features = document.createElement('ul'); tags.forEach(function (tag) { var li = document.createElement('li'); li.textContent = tag; features.appendChild(li); }); card.appendChild(features); }
+      var link = document.createElement('a'); link.href = 'contact.html'; link.className = 'services-offer__link'; link.textContent = 'Discuss this service ';
+      var arrow = document.createElement('i'); arrow.className = 'fa-solid fa-arrow-up-right-from-square'; arrow.setAttribute('aria-hidden', 'true'); link.appendChild(arrow); card.appendChild(link);
+      root.appendChild(card);
     });
   }
   function renderSkills(rows) {
@@ -168,6 +176,7 @@
       var selector = '[data-cms-setting="' + key.replace(/[^a-z0-9_-]/gi, '') + '"]';
       $$(selector).forEach(function (el) {
         if (settings[key] == null || settings[key] === '') return;
+        if (key === 'project_count' && !/^\\d{1,4}$/.test(String(settings[key]))) return;
         text(el, safeCopy(settings[key]));
         if (el.tagName === 'A') {
           if (key === 'contact_email') el.href = 'mailto:' + String(settings[key]).trim();
