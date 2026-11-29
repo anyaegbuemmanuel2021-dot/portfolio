@@ -102,8 +102,8 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     } else {
       url = new URL('https://www.tiktok.com/v2/auth/authorize/');
       const tiktokScopes = process.env.TIKTOK_DIRECT_POST_ENABLED === 'true'
-        ? 'user.info.basic,video.publish,video.upload'
-        : 'user.info.basic,video.upload';
+        ? 'video.publish,video.upload'
+        : 'video.upload';
       url.search = new URLSearchParams({ client_key: clientId, redirect_uri: callbacks.tiktok, response_type: 'code', scope: tiktokScopes, state, code_challenge: challenge, code_challenge_method: 'S256' }).toString();
     }
     return url.href;
@@ -225,11 +225,18 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       client_key: clientId, client_secret: secret, code, grant_type: 'authorization_code', redirect_uri: callbacks.tiktok, code_verifier: stateData.verifier,
     });
     const token = tokenData.data || tokenData;
-    const profile = await profileFetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username', token.access_token);
-    const user = profile.data?.user || {};
-    await saveTokens('tiktok', token, { id: user.open_id || token.open_id, name: user.username || user.display_name });
-    await set('tiktok', 'granted_scopes', String(token.scope || ''));
-    return { connected: true, account_name: user.username || user.display_name };
+    const grantedScopes = String(token.scope || '').split(/[ ,]+/).filter(Boolean);
+    if (!grantedScopes.some(scope => ['video.upload', 'video.publish'].includes(scope))) {
+      throw new Error('TikTok authorization completed, but TikTok did not grant video.upload or video.publish. In the TikTok Developer Portal, enable the Content Posting API permission for this app, apply the changes, add your account as a Sandbox target user when testing in Sandbox, and reconnect while approving the requested permission.');
+    }
+    if (!token.open_id) throw new Error('TikTok did not return an account ID. Reconnect and approve the TikTok authorization request again.');
+    // The OAuth token response already contains open_id. Do not make the
+    // optional user.info.basic profile permission a prerequisite for connecting.
+    // This also avoids requesting fields (such as username) that require the
+    // separate user.info.profile permission.
+    await saveTokens('tiktok', token, { id: token.open_id, name: 'TikTok creator' });
+    await set('tiktok', 'granted_scopes', grantedScopes.join(' '));
+    return { connected: true, account_name: 'TikTok creator' };
   }
   async function status(provider, refreshAttempted = false) {
     const [token, accountId, name, expires, refreshToken, autoPost, grantedScopes] = await Promise.all(['access_token_enc','account_id','account_name','expires_at','refresh_token_enc','auto_post_enabled','granted_scopes'].map(k => get(provider, k)));
