@@ -20,4 +20,6 @@ test('legacy local media redirects encode key data without changing the register
 test('paths outside the local media namespace are not rewritten', () => {
   assert.equal(http.legacyLocalMediaRedirect('/articles/example'), null);
   assert.equal(http.legacyLocalMediaRedirect('/media'), null);
+  assert.equal(http.legacyLocalMediaRedirect('/media/../private.pdf'), null);
+  assert.equal(http.legacyLocalMediaRedirect('/media/unsafe%key.pdf'), null);
 });
