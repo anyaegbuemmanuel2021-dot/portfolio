@@ -7,22 +7,6 @@ const opt = { pickImage };
 // ---------- generic CRUD manager (content, ads, email templates …) ----------
 function crud(entity, fields, cols, { title, sortable, revisions, extraActions, canCreate = true } = {}) {
   const root = h('div', {}); const state = { q: '' };
-  const selectedPublishButton = h('button', { class: 'btn', disabled: true, onclick: async () => {
-    const ids = [...selectedPostIds];
-    if (!ids.length) return;
-    if (!await confirmBox('Publish the ' + ids.length + ' selected drafts and approved posts on connected channels now? TikTok and disconnected channels will be skipped.', 'Publish selected')) return;
-    selectedPublishButton.disabled = true; selectedPublishButton.textContent = 'Queuing selected…';
-    try {
-      const response = await api('POST', '/social/publish-selected', { ids });
-      const result = response.data || {};
-      const channels = Object.entries(result.queued_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
-      const skipped = Object.entries(result.skipped_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
-      toast((result.queued || 0) + ' selected posts queued' + (channels ? ' (' + channels + ')' : '') + (skipped ? '. Skipped: ' + skipped : ''), result.queued ? 'ok' : 'bad');
-      selectedPostIds.clear(); await load();
-    } catch (error) { toast(error.message || 'Could not queue selected posts', 'bad'); }
-    finally { updateSelectedPublishButton(); }
-  } }, 'Publish selected (0)');
-  function updateSelectedPublishButton() { selectedPublishButton.disabled = selectedPostIds.size === 0; selectedPublishButton.textContent = 'Publish selected (' + selectedPostIds.size + ')'; }
   async function load() {
     const r = await api('GET', `/admin/${entity}?limit=200&q=${encodeURIComponent(state.q)}`); const rows = r.data;
     const t = table([...cols, { label: '', actions: true, render: row => h('div', { class: 'row' },
@@ -70,7 +54,6 @@ export function contentView(tab = 'settings') {
 export function articlesView(id) { return id ? articleEditor(id) : articleList(); }
 function articleList() {
   const root = h('div', {}), st = { page: 1, status: '', q: '', from: '', to: '', sort: 'updated', category_id: '' }; const list = h('div', {});
-  const selectedPostIds = new Set();
   const search = h('input', { class: 'grow', type: 'search', placeholder: 'Search article titles and excerpts…', 'aria-label': 'Search articles', oninput: e => { clearTimeout(st.t); st.t = setTimeout(() => { st.q = e.target.value; st.page = 1; load(); }, 300); } });
   const status = h('select', { class: 'grow', 'aria-label': 'Filter by article status', onchange: e => { st.status = e.target.value; st.page = 1; load(); } }, ['', 'draft', 'published', 'scheduled'].map(s => h('option', { value: s }, s ? s[0].toUpperCase() + s.slice(1) : 'All statuses')));
   const from = h('input', { type: 'date', 'aria-label': 'Updated from', title: 'Updated from', onchange: e => { st.from = e.target.value; st.page = 1; load(); } });
@@ -246,6 +229,7 @@ export function socialPostsView(view = 'overview') {
   const summary = h('div', { class: 'social-overview' });
   const channels = h('div', { class: 'social-channel-grid' });
   const list = h('div', { class: 'social-queue' });
+  const selectedPostIds = new Set();
   const postParams = new URLSearchParams(location.hash.split('?')[1] || '');
   const filters = { status: postParams.get('status') || '', platform: postParams.get('platform') || '', q: postParams.get('q') || '', from: postParams.get('from') || '', to: postParams.get('to') || '', page: Number(postParams.get('page') || 1) };
   const statusTabs = h('div', { class: 'tabs social-status-tabs', role: 'tablist', 'aria-label': 'Filter social posts by status' });
@@ -260,6 +244,22 @@ export function socialPostsView(view = 'overview') {
   const toFilter = h('input', { type: 'date', 'aria-label': 'Posts to date', title: 'To date', onchange: e => { filters.to = e.target.value; filters.page = 1; load(); } });
   const pagination = h('div', { class: 'row between social-pagination' });
   postSearch.value = filters.q;
+  const selectedPublishButton = h('button', { class: 'btn', disabled: true, onclick: async () => {
+    const ids = [...selectedPostIds];
+    if (!ids.length) return;
+    if (!await confirmBox('Publish the ' + ids.length + ' selected drafts and approved posts on connected channels now? TikTok and disconnected channels will be skipped.', 'Publish selected')) return;
+    selectedPublishButton.disabled = true; selectedPublishButton.textContent = 'Queuing selected…';
+    try {
+      const response = await api('POST', '/social/publish-selected', { ids });
+      const result = response.data || {};
+      const channels = Object.entries(result.queued_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
+      const skipped = Object.entries(result.skipped_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
+      toast((result.queued || 0) + ' selected posts queued' + (channels ? ' (' + channels + ')' : '') + (skipped ? '. Skipped: ' + skipped : ''), result.queued ? 'ok' : 'bad');
+      selectedPostIds.clear(); await load();
+    } catch (error) { toast(error.message || 'Could not queue selected posts', 'bad'); }
+    finally { updateSelectedPublishButton(); }
+  } }, 'Publish selected (0)');
+  function updateSelectedPublishButton() { selectedPublishButton.disabled = selectedPostIds.size === 0; selectedPublishButton.textContent = 'Publish selected (' + selectedPostIds.size + ')'; }
   platformFilter.value = filters.platform;
   fromFilter.value = filters.from;
   toFilter.value = filters.to;
