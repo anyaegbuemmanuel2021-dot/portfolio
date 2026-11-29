@@ -19,6 +19,13 @@ function captionFor(platform, article, url) {
 }
 
 export function socialService(db, { linkedin, oauth } = {}) {
+  const recordEvent = async (postId, eventType, snapshot = {}, details = {}) => {
+    await db.query(
+      'INSERT INTO social_post_events (id,social_post_id,event_type,status,scheduled_at,published_at,details_json,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [randomUUID(), postId, eventType, snapshot.status || null, snapshot.scheduled_at || null, snapshot.published_at || null, JSON.stringify(details), now()],
+    );
+  };
+
   async function enqueueArticle(articleId) {
     const article = (await db.query("SELECT id,title,slug,excerpt,content_html,COALESCE(featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=articles.id ORDER BY ai.sort_order ASC LIMIT 1)) AS featured_image_url,canonical_url,status FROM articles WHERE id = $1", [articleId])).rows[0];
     if (!article || article.status !== 'published') return [];
@@ -71,13 +78,17 @@ export function socialService(db, { linkedin, oauth } = {}) {
     const claim = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','approved','failed') RETURNING id", [now(), post.id]);
     if (!claim.rowCount) return { skipped: true, reason: 'LinkedIn post is already being processed' };
     try {
+      await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform: 'linkedin', mode: 'automatic' });
       const result = await linkedin.publishPost(post.caption, { source: post.link_url, title: post.article_title, description: post.article_excerpt || post.article_title, image: post.article_image || firstImage(post.article_content_html) });
       const warning = result.thumbnail_warning || null;
       await db.query("UPDATE social_posts SET status='published',published_url=$1,last_error=$2,published_at=$3,updated_at=$3 WHERE id=$4", [result.published_url, warning, now(), post.id]);
+      await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform: 'linkedin', provider_post_id: result.post_urn || null, published_url: result.published_url || null, warning });
       return { status: 'published', published_url: result.published_url, post_urn: result.post_urn, ...(warning ? { warning } : {}) };
     } catch (error) {
-      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [String(error.message || 'LinkedIn publishing failed').slice(0, 1000), now(), post.id]);
-      return { status: 'failed', error: String(error.message || 'LinkedIn publishing failed').slice(0, 1000) };
+      const message = String(error.message || 'LinkedIn publishing failed').slice(0, 1000);
+      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform: 'linkedin', error: message });
+      return { status: 'failed', error: message };
     }
   }
 
@@ -94,13 +105,16 @@ export function socialService(db, { linkedin, oauth } = {}) {
     if (platform === 'instagram' && !mediaUrl) {
       const message = 'Instagram auto-publishing requires a public featured image or video on the article.';
       await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform, error: message });
       return { status: 'failed', error: message };
     }
     const claim = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','failed') RETURNING id", [now(), post.id]);
     if (!claim.rowCount) return { skipped: true, reason: 'Social post is already being processed or is not a draft' };
     try {
+      await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform, mode: 'automatic' });
       const result = await oauth.publish(platform, { caption: post.caption, mediaUrl, linkUrl: post.link_url });
       await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4", [result.id || null, result.url || null, now(), post.id]);
+      await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform, provider_post_id: result.id || null, published_url: result.url || null });
       return { status: 'published', published_url: result.url || null, provider_id: result.id || null };
     } catch (error) {
       const message = String(error.message || (platform + ' publishing failed')).slice(0, 1000);
@@ -119,6 +133,13 @@ export function socialService(db, { linkedin, oauth } = {}) {
   }
 
   return {
+    async recordEvent(id, eventType, snapshot = {}, details = {}) { return recordEvent(id, eventType, snapshot, details); },
+    async history(id) {
+      const exists = (await db.query('SELECT id FROM social_posts WHERE id=$1', [id])).rows[0];
+      if (!exists) throw new HttpError(404, 'Social post not found');
+      const rows = (await db.query('SELECT id,event_type,status,scheduled_at,published_at,details_json,occurred_at FROM social_post_events WHERE social_post_id=$1 ORDER BY occurred_at DESC LIMIT 100', [id])).rows;
+      return rows.map(row => ({ ...row, details: (() => { try { return JSON.parse(row.details_json || '{}'); } catch { return {}; } })() }));
+    },
     connections,
     async enqueueArticle(articleId) { return enqueueArticle(articleId); },
     async publishArticle(articleId) { return publishArticle(articleId); },
@@ -199,12 +220,18 @@ export function socialService(db, { linkedin, oauth } = {}) {
       if (!keys.length) throw new HttpError(422, 'No supported fields supplied');
       const result = await db.query(`UPDATE social_posts SET ${keys.map((k,i)=>k+'=$'+(i+1)).join(',')},updated_at=$${keys.length+1} WHERE id=$${keys.length+2} RETURNING id`, [...keys.map(k=>allowed[k]),now(),id]);
       if (!result.rowCount) throw new HttpError(404, 'Social post not found');
-      return (await db.query('SELECT * FROM social_posts WHERE id=$1',[id])).rows[0];
+      const updated = (await db.query('SELECT * FROM social_posts WHERE id=$1',[id])).rows[0];
+      if (allowed.scheduled_at !== undefined) {
+        const eventType = allowed.scheduled_at ? (current.scheduled_at ? 'rescheduled' : 'scheduled') : (current.scheduled_at ? 'schedule_cancelled' : null);
+        if (eventType) await recordEvent(id, eventType, updated, { previous_scheduled_at: current.scheduled_at || null, timezone: updated.schedule_timezone || null });
+      }
+      if (allowed.status !== undefined && allowed.status !== current.status) await recordEvent(id, 'status_changed', updated, { previous_status: current.status });
+      return updated;
     },
     async publishDuePosts({ limit = 10 } = {}) {
       const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 25);
       const due = (await db.query(
-        "SELECT s.id,s.platform,s.caption,s.link_url,s.media_url,a.title AS article_title,a.excerpt AS article_excerpt,a.content_html AS article_content_html,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.status='approved' AND s.scheduled_at IS NOT NULL AND s.scheduled_at <= $1 AND s.platform IN ('facebook','instagram','linkedin','x') ORDER BY s.scheduled_at ASC LIMIT " + safeLimit,
+        "SELECT s.id,s.platform,s.caption,s.link_url,s.media_url,s.scheduled_at,a.title AS article_title,a.excerpt AS article_excerpt,a.content_html AS article_content_html,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.status='approved' AND s.scheduled_at IS NOT NULL AND s.scheduled_at <= $1 AND s.platform IN ('facebook','instagram','linkedin','x') ORDER BY s.scheduled_at ASC LIMIT " + safeLimit,
         [now()],
       )).rows;
       const results = [];
@@ -215,6 +242,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
         );
         if (!claimed.rowCount) continue;
         try {
+          await recordEvent(post.id, 'publishing_started', { status: 'publishing', scheduled_at: post.scheduled_at || null }, { platform: post.platform, scheduled_at: post.scheduled_at || null });
           let result;
           if (post.platform === 'linkedin') {
             const connection = await linkedin?.status();
@@ -235,10 +263,12 @@ export function socialService(db, { linkedin, oauth } = {}) {
             await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4",
               [result.id || null, result.url || null, now(), post.id]);
           }
+          await recordEvent(post.id, 'published', { status: 'published', scheduled_at: post.scheduled_at || null, published_at: now() }, { platform: post.platform, provider_post_id: result.post_urn || result.id || null, published_url: result.published_url || result.url || null, scheduled_at: post.scheduled_at || null });
           results.push({ id: post.id, platform: post.platform, status: 'published' });
         } catch (error) {
           const message = String(error.message || 'Scheduled social publishing failed').slice(0, 1000);
           await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+          await recordEvent(post.id, 'publish_failed', { status: 'failed', scheduled_at: post.scheduled_at || null }, { platform: post.platform, error: message, scheduled_at: post.scheduled_at || null });
           results.push({ id: post.id, platform: post.platform, status: 'failed', error: message });
         }
       }

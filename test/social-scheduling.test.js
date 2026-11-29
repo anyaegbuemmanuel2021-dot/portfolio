@@ -4,11 +4,14 @@ import { socialService } from '../server/services/social.js';
 
 function schedulingDb(initial = {}) {
   const post = { id: 'post-1', article_id: 'article-1', platform: 'facebook', caption: 'A useful update', link_url: 'https://example.com/article', media_url: null, status: 'draft', scheduled_at: null, schedule_timezone: 'Africa/Lagos', ...initial };
-  const state = { post, updates: [] };
+  const state = { post, updates: [], events: [] };
   return {
     state,
     async query(sql, params = []) {
-      if (sql.startsWith('SELECT id,article_id,platform,status,scheduled_at FROM social_posts WHERE id=$1')) return { rows: [{ id: post.id, article_id: post.article_id, platform: post.platform, status: post.status }] };
+      if (sql.startsWith('SELECT id,article_id,platform,status,scheduled_at FROM social_posts WHERE id=$1')) return { rows: [{ id: post.id, article_id: post.article_id, platform: post.platform, status: post.status, scheduled_at: post.scheduled_at }] };
+      if (sql.startsWith('SELECT id FROM social_posts WHERE id=$1')) return { rows: params[0] === post.id ? [{ id: post.id }] : [] };
+      if (sql.startsWith('INSERT INTO social_post_events')) { state.events.push({ event_type: params[2], status: params[3], scheduled_at: params[4], published_at: params[5], details_json: params[6], occurred_at: params[7] }); return { rowCount: 1, rows: [] }; }
+      if (sql.startsWith('SELECT id,event_type,status,scheduled_at,published_at,details_json,occurred_at FROM social_post_events')) return { rows: state.events };
       if (sql.startsWith('UPDATE social_posts SET') && sql.includes('WHERE id=$')) {
         state.updates.push({ sql, params });
         if (sql.includes('scheduled_at')) {
@@ -33,6 +36,10 @@ test('scheduling requires an approved non-TikTok post and stores its UTC time zo
   const result = await social.update('post-1', { status: 'approved', scheduled_at: scheduledAt, schedule_timezone: 'Africa/Lagos' });
   assert.equal(result.status, 'approved');
   assert.ok(db.state.updates.some(update => update.sql.includes('scheduled_at')));
+  await social.update('post-1', { status: 'approved', scheduled_at: null });
+  const history = await social.history('post-1');
+  assert.ok(history.some(event => event.event_type === 'scheduled'));
+  assert.ok(history.some(event => event.event_type === 'schedule_cancelled'));
 });
 
 test('TikTok cannot be placed in the unattended social scheduler', async () => {
@@ -58,6 +65,7 @@ test('due scheduled Facebook posts publish once and persist the provider receipt
       article_title: 'Story', article_excerpt: 'Summary', article_content_html: '',
       article_image: null,
     }] };
+    if (sql.startsWith('INSERT INTO social_post_events')) return { rowCount: 1, rows: [] };
     if (sql.startsWith("UPDATE social_posts SET status='publishing'")) return { rowCount: 1, rows: [{ id: 'scheduled-1' }] };
     if (sql.startsWith("UPDATE social_posts SET status='published'")) { calls.push({ saved: params[0], url: params[1] }); return { rowCount: 1, rows: [] }; }
     throw new Error('Unexpected SQL: ' + sql);
@@ -82,6 +90,7 @@ test('due scheduled posts fail visibly when the account is disconnected', async 
       link_url: 'https://example.com/story', media_url: null,
       article_title: 'Story', article_excerpt: 'Summary', article_content_html: '', article_image: null,
     }] };
+    if (sql.startsWith('INSERT INTO social_post_events')) return { rowCount: 1, rows: [] };
     if (sql.startsWith("UPDATE social_posts SET status='publishing'")) return { rowCount: 1, rows: [{ id: 'scheduled-2' }] };
     if (sql.startsWith("UPDATE social_posts SET status='failed'")) { updates.push(params[0]); return { rowCount: 1, rows: [] }; }
     throw new Error('Unexpected SQL: ' + sql);
@@ -90,4 +99,17 @@ test('due scheduled posts fail visibly when the account is disconnected', async 
   const result = await social.publishDuePosts();
   assert.equal(result.results[0].status, 'failed');
   assert.match(updates[0], /disconnected/i);
+});
+
+
+test('delivery history returns ordered event details and rejects unknown posts', async () => {
+  const db = schedulingDb();
+  const social = socialService(db);
+  await social.recordEvent('post-1', 'scheduled', { status: 'approved', scheduled_at: '2026-12-01T09:00:00.000Z' }, { timezone: 'Africa/Lagos' });
+  const events = await social.history('post-1');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].event_type, 'scheduled');
+  assert.equal(events[0].scheduled_at, '2026-12-01T09:00:00.000Z');
+  assert.deepEqual(events[0].details, { timezone: 'Africa/Lagos' });
+  await assert.rejects(() => social.history('missing-post'), /not found/i);
 });
