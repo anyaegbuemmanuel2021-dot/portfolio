@@ -18,6 +18,7 @@ export const config = {
   whatsappNumber: (e.WHATSAPP_NUMBER || '2347046947391').replace(/\D/g, ''),
   ownerEmail: e.OWNER_EMAIL || 'anyaegbuemmanuel2021@gmail.com',
   sessionHours: Number(e.SESSION_HOURS || 12),
+  sessionIdleMinutes: Number(e.SESSION_IDLE_MINUTES || 60),
   storage: { provider: e.STORAGE_PROVIDER || (e.NODE_ENV === 'production' ? 'cloudinary' : 'local'), localDir: e.LOCAL_MEDIA_DIR || './data/media',
     publicBase: (e.DBRIJ_MEDIA_PUBLIC_BASE || e.MEDIA_PUBLIC_BASE || '').replace(/\/$/, ''),
     cloudinary: { cloudName: (e.CLOUDINARY_CLOUD_NAME || '').trim(), apiKey: (e.CLOUDINARY_API_KEY || '').trim(), apiSecret: (e.CLOUDINARY_API_SECRET || '').trim() },
