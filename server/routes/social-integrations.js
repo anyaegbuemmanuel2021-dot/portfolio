@@ -72,15 +72,27 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     const connection = await oauth.status(row.platform);
     if (!connection.connected) throw new HttpError(409, row.platform + ' is not connected or its access has expired. Connect the account before publishing.');
     if (row.platform === 'tiktok') {
+      if (ctx.body?.consent !== true) throw new HttpError(422, "Confirm TikTok's Music Usage Confirmation before publishing.");
       const creator = await oauth.creatorInfo();
       if (!Array.isArray(creator.privacy_level_options) || !creator.privacy_level_options.includes(ctx.body?.privacy_level)) {
         throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
       }
+      if (!['photo', 'video'].includes(ctx.body?.media_type)) throw new HttpError(422, 'Choose whether this TikTok post contains a photo or video.');
     }
     const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status='approved' RETURNING id", [new Date().toISOString(), row.id]);
     if (!claimed.rowCount) throw new HttpError(409, 'This post is already being processed or is not approved.');
     try {
-      const result = await oauth.publish(row.platform, { caption: row.caption, mediaUrl: row.media_url || row.featured_image_url, linkUrl: row.link_url, privacyLevel: ctx.body?.privacy_level });
+      const result = await oauth.publish(row.platform, {
+        caption: row.caption,
+        mediaUrl: row.media_url || row.featured_image_url,
+        linkUrl: row.link_url,
+        privacyLevel: ctx.body?.privacy_level,
+        mediaType: ctx.body?.media_type,
+        allowComments: ctx.body?.allow_comments === true,
+        allowDuet: ctx.body?.allow_duet === true,
+        allowStitch: ctx.body?.allow_stitch === true,
+        consent: ctx.body?.consent === true,
+      });
       if (result.pending) {
         await db.query("UPDATE social_posts SET status='publishing',provider_post_id=$1,published_url=NULL,last_error=$2,updated_at=$3 WHERE id=$4", [result.id || null, result.message || 'Provider is processing this post.', new Date().toISOString(), row.id]);
         await auth.audit(ctx, 'publish_started', 'social_post', row.id, { platform: row.platform, provider_id: result.id });
