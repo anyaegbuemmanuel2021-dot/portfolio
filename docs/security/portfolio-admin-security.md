@@ -51,7 +51,7 @@ The Security & System page reports configuration posture without returning secre
 - Dependabot proposes weekly npm dependency and GitHub Actions updates.
 - CodeQL runs on pushes, pull requests, and a weekly schedule using the extended JavaScript/TypeScript security query set.
 - Gitleaks scans full Git history on pushes and pull requests, with an additional weekly scan.
-- CI installs the exact lockfile with `npm ci`, runs the application test suite, validates syntax and backup scripts, and audits all locked dependencies.
+- CI currently installs dependencies with `npm install --no-audit --no-fund`, runs the application test suite, validates syntax and backup scripts, and runs `npm audit --audit-level=high` across the dependency tree. This repository does not currently contain a package lockfile, so installs are not lockfile-pinned; adding and maintaining a lockfile remains a supply-chain hardening task.
 - Root `SECURITY.md` documents private vulnerability reporting and safe testing expectations.
 
 These repository checks do not verify third-party account settings, deployment secrets, or cloud resource permissions.
