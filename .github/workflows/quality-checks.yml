@@ -26,7 +26,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 
       - name: Run test suite
         run: npm test
@@ -38,4 +38,4 @@ jobs:
         run: bash -n scripts/backup-postgres.sh scripts/prune-backups.sh scripts/restore-postgres.sh
 
       - name: Audit all dependencies
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low

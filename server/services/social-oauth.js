@@ -18,6 +18,27 @@ const providerKeys = {
   tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
 };
 const safeJson = async response => response.json().catch(() => ({}));
+const PROFILE_API_HOSTS = new Set(['graph.facebook.com', 'graph.instagram.com', 'api.x.com', 'open.tiktokapis.com']);
+
+export function validateSocialProfileUrl(value) {
+  let target;
+  try { target = new URL(String(value || '')); } catch { throw new Error('Provider returned an invalid profile URL'); }
+  if (target.protocol !== 'https:' || target.username || target.password || target.port || !PROFILE_API_HOSTS.has(target.hostname.toLowerCase())) {
+    throw new Error('Provider returned an untrusted profile URL');
+  }
+  return target.href;
+}
+
+export function validateInstagramApiOrigin(value) {
+  let target;
+  try { target = new URL(String(value || '')); } catch { throw new Error('Invalid Instagram API host'); }
+  if (target.protocol !== 'https:' || target.username || target.password || target.port
+    || !['graph.facebook.com', 'graph.instagram.com'].includes(target.hostname.toLowerCase())
+    || target.pathname !== '/' || target.search || target.hash) {
+    throw new Error('Untrusted Instagram API host');
+  }
+  return target.origin;
+}
 const validMedia = value => {
   if (!value) return null;
   let url; try { url = new URL(String(value)); } catch { throw new HttpError(422, 'Media URL must be a public HTTPS URL'); }
@@ -33,7 +54,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     [key(provider, name), value == null ? null : String(value), new Date().toISOString()],
   );
   const remove = async provider => db.query("DELETE FROM site_settings WHERE key LIKE $1", ['social_oauth_' + provider + '_%']);
-  const instagramApiHost = async () => (await get('instagram', 'api_host')) || 'https://graph.instagram.com';
+  const instagramApiHost = async () => validateInstagramApiOrigin((await get('instagram', 'api_host')) || 'https://graph.instagram.com');
   const configured = p => {
     if (!providerKeys[p] || !process.env[providerKeys[p].id] || !process.env[providerKeys[p].secret]) return false;
     if (p === 'facebook') return Boolean(process.env.META_FACEBOOK_LOGIN_CONFIG_ID);
@@ -41,13 +62,16 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     return true;
   };
   const exchange = async (url, body, headers = {}) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body), signal: AbortSignal.timeout(20000) });
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body), signal: AbortSignal.timeout(20000), redirect: 'error' });
     const data = await safeJson(response);
     if (!response.ok || data.error || data.error_description) throw new Error(data.error_description || data.error?.message || data.message || 'Provider token exchange failed (HTTP ' + response.status + ')');
     return data;
   };
   const profileFetch = async (url, token) => {
-    const response = await fetch(url, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000) });
+    const trustedUrl = validateSocialProfileUrl(url);
+    // Provider pagination and redirects are untrusted input. Keep bearer tokens
+    // on the provider API origin and fail closed rather than following redirects.
+    const response = await fetch(trustedUrl, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000), redirect: 'error' });
     const data = await safeJson(response);
     if (!response.ok || data.errors?.length || data.error) throw new Error(data.detail || data.error?.message || 'Provider profile request failed (HTTP ' + response.status + ')');
     return data;

@@ -467,3 +467,27 @@ test('TikTok connection rejects tokens without a Content Posting API scope with 
     }
   }
 });
+
+
+test('social provider profile URLs reject arbitrary hosts and redirect-capable schemes', async () => {
+  const { validateSocialProfileUrl } = await import('../server/services/social-oauth.js');
+  assert.equal(validateSocialProfileUrl('https://graph.facebook.com/v27.0/me/accounts'), 'https://graph.facebook.com/v27.0/me/accounts');
+  assert.equal(validateSocialProfileUrl('https://api.x.com/2/users/me'), 'https://api.x.com/2/users/me');
+  for (const value of [
+    'http://graph.facebook.com/me',
+    'https://attacker.example/collect',
+    'https://graph.facebook.com.attacker.example/me',
+    'https://user:pass@graph.facebook.com/me',
+    'https://graph.facebook.com:8443/me',
+    'file:///etc/passwd',
+  ]) assert.throws(() => validateSocialProfileUrl(value), /untrusted|invalid/i);
+});
+
+test('Instagram API host configuration is restricted to official Meta Graph origins', async () => {
+  const { validateInstagramApiOrigin } = await import('../server/services/social-oauth.js');
+  assert.equal(validateInstagramApiOrigin('https://graph.facebook.com'), 'https://graph.facebook.com');
+  assert.equal(validateInstagramApiOrigin('https://graph.instagram.com/'), 'https://graph.instagram.com');
+  for (const value of ['http://graph.facebook.com', 'https://attacker.example', 'https://graph.facebook.com.evil.example', 'https://graph.facebook.com:8443']) {
+    assert.throws(() => validateInstagramApiOrigin(value), /Untrusted|Invalid/);
+  }
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connect, normalizePgSslMode } from '../server/db.js';
+import { connect, normalizePgSslMode, isLocalPgHost } from '../server/db.js';
 import { tableRepo } from '../server/repositories/base.js';
 
 test('SQLite adapter maps PostgreSQL numbered placeholders in occurrence order', async () => {
@@ -36,6 +36,22 @@ test('legacy PostgreSQL SSL modes are normalized to explicit full certificate ve
     const parsed = new URL(normalizePgSslMode(base + '?sslmode=' + mode));
     assert.equal(parsed.searchParams.get('sslmode'), 'verify-full');
   }
-  assert.equal(new URL(normalizePgSslMode(base + '?sslmode=disable')).searchParams.get('sslmode'), 'disable');
-  assert.equal(new URL(normalizePgSslMode(base)).searchParams.has('sslmode'), false);
+  assert.equal(new URL(normalizePgSslMode(base + '?sslmode=disable')).searchParams.get('sslmode'), 'verify-full');
+  assert.equal(new URL(normalizePgSslMode(base)).searchParams.get('sslmode'), 'verify-full');
+  assert.equal(new URL(normalizePgSslMode('postgres://localhost:pass@db.example.com/portfolio')).searchParams.get('sslmode'), 'verify-full');
+  assert.equal(isLocalPgHost('postgres://localhost:5432/portfolio'), true);
+  assert.equal(isLocalPgHost('postgres://127.0.0.1:5432/portfolio'), true);
+  assert.equal(isLocalPgHost('postgres://db.example.com/portfolio?password=localhost'), false);
+  assert.equal(new URL(normalizePgSslMode('postgres://localhost/portfolio?sslmode=disable')).searchParams.get('sslmode'), 'disable');
+});
+
+
+test('production PostgreSQL configuration overrides TLS downgrade flags, including loopback URLs', async () => {
+  const { config } = await import('../server/config.js');
+  const wasProduction = config.isProd;
+  config.isProd = true;
+  try {
+    assert.equal(new URL(normalizePgSslMode('postgres://localhost/portfolio?sslmode=disable')).searchParams.get('sslmode'), 'verify-full');
+    assert.equal(new URL(normalizePgSslMode('postgres://db.example.com/portfolio?sslmode=disable')).searchParams.get('sslmode'), 'verify-full');
+  } finally { config.isProd = wasProduction; }
 });
