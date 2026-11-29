@@ -42,7 +42,7 @@ jobs:
 
       - name: Install application and browser-test dependencies
         run: |
-          npm install
+          npm ci
           npm install --no-save --no-package-lock playwright
 
       - name: Install Chromium
