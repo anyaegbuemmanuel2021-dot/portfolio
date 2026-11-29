@@ -18,6 +18,28 @@ const providerKeys = {
   tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
 };
 const safeJson = async response => response.json().catch(() => ({}));
+const providerFetch = (url, options = {}) => fetch(url, { ...options, redirect: 'error' });
+const PROFILE_API_HOSTS = new Set(['graph.facebook.com', 'graph.instagram.com', 'api.x.com', 'open.tiktokapis.com']);
+
+export function validateSocialProfileUrl(value) {
+  let target;
+  try { target = new URL(String(value || '')); } catch { throw new Error('Provider returned an invalid profile URL'); }
+  if (target.protocol !== 'https:' || target.username || target.password || target.port || !PROFILE_API_HOSTS.has(target.hostname.toLowerCase())) {
+    throw new Error('Provider returned an untrusted profile URL');
+  }
+  return target.href;
+}
+
+export function validateInstagramApiOrigin(value) {
+  let target;
+  try { target = new URL(String(value || '')); } catch { throw new Error('Invalid Instagram API host'); }
+  if (target.protocol !== 'https:' || target.username || target.password || target.port
+    || !['graph.facebook.com', 'graph.instagram.com'].includes(target.hostname.toLowerCase())
+    || target.pathname !== '/' || target.search || target.hash) {
+    throw new Error('Untrusted Instagram API host');
+  }
+  return target.origin;
+}
 const validMedia = value => {
   if (!value) return null;
   let url; try { url = new URL(String(value)); } catch { throw new HttpError(422, 'Media URL must be a public HTTPS URL'); }
@@ -33,7 +55,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     [key(provider, name), value == null ? null : String(value), new Date().toISOString()],
   );
   const remove = async provider => db.query("DELETE FROM site_settings WHERE key LIKE $1", ['social_oauth_' + provider + '_%']);
-  const instagramApiHost = async () => (await get('instagram', 'api_host')) || 'https://graph.instagram.com';
+  const instagramApiHost = async () => validateInstagramApiOrigin((await get('instagram', 'api_host')) || 'https://graph.instagram.com');
   const configured = p => {
     if (!providerKeys[p] || !process.env[providerKeys[p].id] || !process.env[providerKeys[p].secret]) return false;
     if (p === 'facebook') return Boolean(process.env.META_FACEBOOK_LOGIN_CONFIG_ID);
@@ -41,13 +63,16 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     return true;
   };
   const exchange = async (url, body, headers = {}) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body), signal: AbortSignal.timeout(20000) });
+    const response = await providerFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body), signal: AbortSignal.timeout(20000), redirect: 'error' });
     const data = await safeJson(response);
     if (!response.ok || data.error || data.error_description) throw new Error(data.error_description || data.error?.message || data.message || 'Provider token exchange failed (HTTP ' + response.status + ')');
     return data;
   };
   const profileFetch = async (url, token) => {
-    const response = await fetch(url, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000) });
+    const trustedUrl = validateSocialProfileUrl(url);
+    // Provider pagination and redirects are untrusted input. Keep bearer tokens
+    // on the provider API origin and fail closed rather than following redirects.
+    const response = await providerFetch(trustedUrl, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000), redirect: 'error' });
     const data = await safeJson(response);
     if (!response.ok || data.errors?.length || data.error) throw new Error(data.detail || data.error?.message || 'Provider profile request failed (HTTP ' + response.status + ')');
     return data;
@@ -114,7 +139,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const clientId = process.env[providerKeys[provider].id], secret = process.env[providerKeys[provider].secret];
     if (!configured(provider)) throw new HttpError(503, 'Provider credentials are not configured');
     if (provider === 'facebook') {
-      const tokenResponse = await fetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
+      const tokenResponse = await providerFetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
         client_id: clientId, client_secret: secret, redirect_uri: callbacks.facebook, code,
       }), { signal: AbortSignal.timeout(20000) });
       const tokenData = await safeJson(tokenResponse);
@@ -127,7 +152,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       // valid token returned by the configured login flow in that case.
       let longToken = {};
       try {
-        const longResponse = await fetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
+        const longResponse = await providerFetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
           grant_type: 'fb_exchange_token', client_id: clientId, client_secret: secret, fb_exchange_token: tokenData.access_token,
         }), { signal: AbortSignal.timeout(15000) });
         longToken = await safeJson(longResponse);
@@ -165,7 +190,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       }
       // Unified Login exchanges the authorization code with Meta Graph and returns
       // the Instagram assets assigned to the business integration configuration.
-      const tokenResponse = await fetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
+      const tokenResponse = await providerFetch('https://graph.facebook.com/' + META_VERSION + '/oauth/access_token?' + new URLSearchParams({
         client_id: clientId,
         client_secret: secret,
         redirect_uri: callbacks.instagram,
@@ -284,7 +309,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
 
   async function creatorInfo() {
     const token = await accessToken('tiktok');
-    const response = await fetch('https://open.tiktokapis.com/v2/post/publish/creator_info/query/', {
+    const response = await providerFetch('https://open.tiktokapis.com/v2/post/publish/creator_info/query/', {
       method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' },
       body: '{}', signal: AbortSignal.timeout(15000),
     });
@@ -295,7 +320,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
   async function publishStatus(provider, providerPostId) {
     if (provider !== 'tiktok' || !providerPostId) throw new HttpError(400, 'No asynchronous provider receipt is available for this post.');
     const token = await accessToken(provider);
-    const response = await fetch('https://open.tiktokapis.com/v2/post/publish/status/fetch/', {
+    const response = await providerFetch('https://open.tiktokapis.com/v2/post/publish/status/fetch/', {
       method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' },
       body: JSON.stringify({ publish_id: providerPostId }), signal: AbortSignal.timeout(15000),
     });
@@ -311,7 +336,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       const pageId = await get('facebook', 'account_id');
       const body = new URLSearchParams({ message: text, access_token: token });
       if (linkUrl) body.set('link', linkUrl);
-      const response = await fetch('https://graph.facebook.com/' + META_VERSION + '/' + pageId + '/feed', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: AbortSignal.timeout(30000) });
+      const response = await providerFetch('https://graph.facebook.com/' + META_VERSION + '/' + pageId + '/feed', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: AbortSignal.timeout(30000) });
       const data = await safeJson(response); if (!response.ok || data.error) throw new Error(data.error?.message || 'Facebook Page publishing failed');
       return { id: data.id, url: 'https://www.facebook.com/' + data.id.replace('_','/posts/') };
     }
@@ -321,19 +346,19 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       if (!media) throw new HttpError(422, 'Instagram publishing requires a public HTTPS image or video URL.');
       const isVideo = /\.(mp4|mov)(?:$|\?)/i.test(media);
       const igHost = await instagramApiHost();
-      const create = await fetch(igHost + '/' + META_VERSION + '/' + igId + '/media', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ caption: text, ...(isVideo ? { media_type: 'REELS', video_url: media } : { image_url: media }), access_token: token }), signal: AbortSignal.timeout(30000) });
+      const create = await providerFetch(igHost + '/' + META_VERSION + '/' + igId + '/media', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ caption: text, ...(isVideo ? { media_type: 'REELS', video_url: media } : { image_url: media }), access_token: token }), signal: AbortSignal.timeout(30000) });
       const container = await safeJson(create); if (!create.ok || container.error || !container.id) throw new Error(container.error?.message || 'Instagram media container creation failed');
       if (isVideo) {
         let ready = false;
-        for (let i=0;i<12;i++) { await new Promise(resolve => setTimeout(resolve, 5000)); const check = await safeJson(await fetch(igHost + '/' + META_VERSION + '/' + container.id + '?fields=status_code', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) })); if (check.status_code === 'FINISHED') { ready = true; break; } if (check.status_code === 'ERROR') throw new Error('Instagram could not process the video asset'); }
+        for (let i=0;i<12;i++) { await new Promise(resolve => setTimeout(resolve, 5000)); const check = await safeJson(await providerFetch(igHost + '/' + META_VERSION + '/' + container.id + '?fields=status_code', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) })); if (check.status_code === 'FINISHED') { ready = true; break; } if (check.status_code === 'ERROR') throw new Error('Instagram could not process the video asset'); }
         if (!ready) throw new Error('Instagram video processing is still pending. Retry after a short wait.');
       }
-      const publishResponse = await fetch(igHost + '/' + META_VERSION + '/' + igId + '/media_publish', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ creation_id: container.id, access_token: token }), signal: AbortSignal.timeout(30000) });
+      const publishResponse = await providerFetch(igHost + '/' + META_VERSION + '/' + igId + '/media_publish', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ creation_id: container.id, access_token: token }), signal: AbortSignal.timeout(30000) });
       const published = await safeJson(publishResponse); if (!publishResponse.ok || published.error || !published.id) throw new Error(published.error?.message || 'Instagram publish failed');
       return { id: published.id, url: 'https://www.instagram.com/' };
     }
     if (provider === 'x') {
-      const response = await fetch('https://api.x.com/2/tweets', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(20000) });
+      const response = await providerFetch('https://api.x.com/2/tweets', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(20000) });
       const data = await safeJson(response); if (!response.ok || data.errors?.length || !data.data?.id) throw new Error(data.detail || 'X post failed. Check the app write permissions and user authorization.');
       return { id: data.data.id, url: 'https://x.com/i/web/status/' + data.data.id };
     }
@@ -359,7 +384,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         const payload = isPhoto
           ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO' }
           : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
-        const response = await fetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
+        const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
         const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok Direct Post initialization failed');
         return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
       }
@@ -370,7 +395,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       const payload = isPhoto
         ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'MEDIA_UPLOAD', media_type: 'PHOTO' }
         : { source_info: { source: 'PULL_FROM_URL', video_url: media } };
-      const response = await fetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
+      const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
       const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok inbox upload initialization failed');
       return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'inbox', message: 'Content sent to your TikTok inbox. Open the TikTok notification to review, edit and finish publishing.' };
     }

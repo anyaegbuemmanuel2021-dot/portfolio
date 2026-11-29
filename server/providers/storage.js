@@ -80,6 +80,7 @@ export function dbrijStorageProvider(options = config.storage.dbrij) {
       headers: { ...headers, Authorization: authorization },
       body: method === 'PUT' ? body : undefined,
       signal: AbortSignal.timeout(20000),
+      redirect: 'error',
     });
     if (!response.ok && !(method === 'DELETE' && response.status === 404)) {
       const detail = (await response.text().catch(() => '')).slice(0, 300);
@@ -123,13 +124,13 @@ export function cloudinaryStorageProvider(options = config.storage.cloudinary) {
       const form = new FormData();
       form.set('file', new Blob([buffer], { type: mimeType }), key.split('/').pop());
       form.set('api_key', apiKey); form.set('timestamp', String(timestamp)); form.set('public_id', id); form.set('signature', sign(params));
-      const response = await fetch(`${base}/${type}/upload`, { method: 'POST', body: form, signal: AbortSignal.timeout(30000) });
+      const response = await fetch(`${base}/${type}/upload`, { method: 'POST', body: form, signal: AbortSignal.timeout(30000), redirect: 'error' });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.secure_url) throw new Error(`Cloudinary upload failed (${response.status}): ${String(result.error?.message || 'Unknown provider error').slice(0, 240)}`);
       return result;
     },
     async get(key) {
-      const response = await fetch(urlFor(key), { signal: AbortSignal.timeout(20000) });
+      const response = await fetch(urlFor(key), { signal: AbortSignal.timeout(20000), redirect: 'error' });
       if (!response.ok) throw new Error(`Cloudinary media retrieval failed (${response.status})`);
       return Buffer.from(await response.arrayBuffer());
     },
