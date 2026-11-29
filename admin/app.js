@@ -1,4 +1,4 @@
-import { h, $, api, session, toast, modal, confirmBox, form, table, badge, fmtDate, bytes, lineChart, navigationLinkAttributes } from './ui.js';
+import { h, $, api, session, toast, modal, confirmBox, form, table, badge, fmtDate, bytes, lineChart, navigationLinkAttributes, dashboardWarnings } from './ui.js';
 import { contentView, articlesView, categoriesTab, mediaView, leadsView, emailView, adsView, analyticsView, socialPostsView } from './views.js';
 const app = $('#app');
 const NAV = [['dashboard', 'Dashboard', '▦'], ['content', 'Website content', '✎'], ['articles', 'Articles', '▤'], ['social', 'Social publishing', '◉'], ['media', 'Media', '▧'], ['leads', 'Leads & CRM', '☎'], ['email', 'Email', '✉'], ['ads', 'Advertising', '₦'], ['analytics', 'Analytics', '↗'], ['system', 'Security & system', '⚙']];
@@ -118,13 +118,99 @@ window.addEventListener('hashchange', render);
 
 // ---------- dashboard ----------
 async function dashboard() {
-  const o = (await api('GET', '/system/overview')).data; const c = (n, l) => h('div', { class: 'card' }, h('div', { class: 'n' }, n ?? '—'), h('div', { class: 'l' }, l));
-  const health = o.health; const warn = []; if (!o.email.real_delivery) warn.push('Email provider is “log”: emails are recorded but NOT delivered.'); if (!health.https_cookie_secure) warn.push('Development mode: cookies are not Secure. Set NODE_ENV=production behind HTTPS.'); if (health.migrations_pending) warn.push(health.migrations_pending + ' database migration(s) pending.'); if (!o.backup) warn.push('No backup has been taken yet. Download one in Security & system → Backups.');
-  return h('div', {}, h('h1', {}, 'Dashboard'), warn.map(w => h('div', { class: 'notice' }, w)),
-    h('div', { class: 'cards' }, c(o.visitors, 'Visitors (30 d)'), c(o.page_views, 'Page views (30 d)'), c(o.articles.published, 'Published articles'), c(o.articles.draft, 'Draft articles'), c(o.articles.views, 'Article views'), c(o.project_views, 'Project views'), c(o.contact_submissions, 'Contact submissions'), c(o.leads.new, 'New leads'), c(o.leads.qualified, 'Qualified leads'), c(o.leads.converted, 'Converted leads'), c(`${o.email.sent} / ${o.email.failed}`, 'Emails sent / failed'), c(`${o.ads.impressions} / ${o.ads.clicks}`, 'Ad impressions / clicks')),
-    h('div', { class: 'panel' }, h('h2', {}, 'Traffic — last 30 days'), lineChart(o.series, [{ k: 'views', color: '#c8a96e', label: 'views' }, { k: 'visitors', color: '#60a5fa', label: 'visitors' }])),
-    h('div', { class: 'grid2' }, h('div', { class: 'panel' }, h('h2', {}, 'Recent leads'), table([{ label: 'Name', render: l => h('a', { href: '#/leads' }, l.name) }, { label: 'Status', render: l => badge(l.status) }, { label: 'When', render: l => fmtDate(l.created_at) }], o.recent_leads, { empty: 'No leads yet.' })),
-      h('div', { class: 'panel' }, h('h2', {}, 'Storage & health'), h('dl', { class: 'kv' }, h('dt', {}, 'Database'), h('dd', {}, health.database + (o.storage.db_bytes != null ? ' · ' + bytes(o.storage.db_bytes) + ' used' : '')), h('dt', {}, 'Media'), h('dd', {}, `${o.storage.media_files} files · ${bytes(o.storage.media_bytes)} (${o.storage.provider})`), h('dt', {}, 'Last backup'), h('dd', {}, o.backup ? fmtDate(o.backup.created_at) + ' · ' + o.backup.status : 'never'), h('dt', {}, 'Email'), h('dd', {}, health.email_provider), h('dt', {}, 'AI assistant'), h('dd', {}, health.ai), h('dt', {}, 'Migrations'), h('dd', {}, health.migrations_pending ? health.migrations_pending + ' pending' : 'up to date')), db_bar(o.storage.db_bytes))));
+  const o = (await api('GET', '/system/overview')).data;
+  const health = o.health || {};
+  const warnings = dashboardWarnings(o);
+  const metric = (value, label, note) => h('article', { class: 'dashboard-metric' },
+    h('span', { class: 'dashboard-metric-label' }, label),
+    h('strong', { class: 'dashboard-metric-value' }, value ?? '—'),
+    h('span', { class: 'dashboard-metric-note' }, note)
+  );
+  const metricGroup = (title, note, items) => h('section', { class: 'dashboard-section' },
+    h('div', { class: 'dashboard-section-heading' }, h('h2', {}, title), h('p', {}, note)),
+    h('div', { class: 'cards dashboard-metrics' }, ...items)
+  );
+  const quickAction = (href, label, detail) => h('a', { class: 'dashboard-action', href },
+    h('span', { class: 'dashboard-action-title' }, label),
+    h('span', { class: 'dashboard-action-detail' }, detail),
+    h('span', { class: 'dashboard-action-arrow', 'aria-hidden': 'true' }, '↗')
+  );
+  return h('div', { class: 'dashboard' },
+    h('section', { class: 'dashboard-hero' },
+      h('div', {},
+        h('p', { class: 'dashboard-eyebrow' }, 'PORTFOLIO CONTROL STUDIO'),
+        h('h1', {}, 'Dashboard'),
+        h('p', { class: 'dashboard-intro' }, 'A clear view of your audience, content, business activity and platform health.')
+      ),
+      h('div', { class: 'dashboard-hero-actions' },
+        h('a', { class: 'btn primary', href: '#/articles/new' }, 'Create article'),
+        h('a', { class: 'btn', href: '#/social/posts' }, 'Social posts')
+      )
+    ),
+    warnings.length
+      ? h('section', { class: 'dashboard-alerts', 'aria-label': 'Operational alerts' },
+          ...warnings.map(w => h('a', { class: 'notice dashboard-alert', href: w.href, 'data-alert': w.id },
+            h('span', { class: 'dashboard-alert-mark', 'aria-hidden': 'true' }, '!'),
+            h('span', { class: 'dashboard-alert-message' }, w.message),
+            h('span', { class: 'dashboard-alert-arrow', 'aria-hidden': 'true' }, '↗')
+          ))
+        )
+      : h('p', { class: 'dashboard-healthy', role: 'status' }, 'No outstanding operational warnings were reported.'),
+    metricGroup('Audience & content', 'Portfolio activity over the last 30 days.', [
+      metric(o.visitors, 'Unique visitors', 'Last 30 days'),
+      metric(o.page_views, 'Page views', 'Last 30 days'),
+      metric(o.articles?.published, 'Published articles', 'Live on your portfolio'),
+      metric(o.articles?.draft, 'Draft articles', 'Not yet published'),
+      metric(o.articles?.views, 'Article views', 'Tracked readership'),
+      metric(o.project_views, 'Project views', 'Tracked project interest')
+    ]),
+    metricGroup('Business activity', 'Lead pipeline and email delivery totals.', [
+      metric(o.contact_submissions, 'Contact submissions', 'Website inquiries'),
+      metric(o.leads?.new, 'New leads', 'Awaiting qualification'),
+      metric(o.leads?.qualified, 'Qualified leads', 'In your pipeline'),
+      metric(o.leads?.converted, 'Converted leads', 'Marked as won'),
+      metric((o.email?.sent ?? 0) + ' / ' + (o.email?.failed ?? 0), 'Emails sent / failed', 'Provider-reported totals')
+    ]),
+    metricGroup('Advertising', 'Advertising activity reported by the existing system.', [
+      metric(o.ads?.impressions, 'Ad impressions', 'Recorded impressions'),
+      metric(o.ads?.clicks, 'Ad clicks', 'Recorded clicks')
+    ]),
+    h('div', { class: 'grid2 dashboard-detail-grid' },
+      h('section', { class: 'panel dashboard-chart-panel' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'Traffic trend'), h('span', { class: 'dashboard-panel-note' }, 'Last 30 days')),
+        lineChart(o.series || [], [{ k: 'views', color: '#d1ad70', label: 'Views' }, { k: 'visitors', color: '#4bb8ae', label: 'Visitors' }])
+      ),
+      h('section', { class: 'panel dashboard-health-panel' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'System health'), h('a', { href: '#/system/security' }, 'View system')),
+        h('dl', { class: 'kv' },
+          h('dt', {}, 'Database'), h('dd', {}, health.database || 'Unknown'),
+          h('dt', {}, 'Media storage'), h('dd', {}, (o.storage?.media_files ?? '—') + ' files · ' + bytes(o.storage?.media_bytes) + ' · ' + (o.storage?.provider || 'unknown')),
+          h('dt', {}, 'Last backup'), h('dd', {}, o.backup ? fmtDate(o.backup.created_at) + ' · ' + o.backup.status : 'No backup recorded'),
+          h('dt', {}, 'Email provider'), h('dd', {}, health.email_provider || 'Unknown'),
+          h('dt', {}, 'AI assistant'), h('dd', {}, health.ai || 'Unknown'),
+          h('dt', {}, 'Migrations'), h('dd', {}, health.migrations_pending ? health.migrations_pending + ' pending' : 'Up to date')
+        ),
+        db_bar(o.storage?.db_bytes)
+      )
+    ),
+    h('div', { class: 'grid2 dashboard-detail-grid' },
+      h('section', { class: 'panel' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'Recent leads'), h('a', { href: '#/leads' }, 'Open CRM')),
+        table([
+          { label: 'Name', render: l => h('a', { href: '#/leads' }, l.name) },
+          { label: 'Status', render: l => badge(l.status) },
+          { label: 'Received', render: l => fmtDate(l.created_at) }
+        ], o.recent_leads || [], { empty: 'No leads have been recorded yet.' })
+      ),
+      h('section', { class: 'panel dashboard-quick-actions' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'Quick access'), h('span', { class: 'dashboard-panel-note' }, 'Common tasks')),
+        quickAction('#/content/projects', 'Manage projects', 'Update portfolio work'),
+        quickAction('#/articles', 'Manage articles', 'Write and publish content'),
+        quickAction('#/media', 'Media library', 'Browse uploaded assets'),
+        quickAction('#/leads', 'Open leads & CRM', 'Review business inquiries')
+      )
+    )
+  );
 }
 const db_bar = b => b == null ? null : h('div', {}, h('div', { class: 'help' }, `Neon free tier ≈ 0.5–1 GB (verify current limits): ${(b / 1073741824 * 100).toFixed(1)}% of 1 GB`), h('progress', { max: 100, value: Math.min(100, b / 1073741824 * 100), 'aria-label': 'Database usage' }));
 
