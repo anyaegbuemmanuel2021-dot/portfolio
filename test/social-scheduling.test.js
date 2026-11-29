@@ -26,7 +26,7 @@ function schedulingDb(initial = {}) {
 
 test('scheduling requires an approved non-TikTok post and stores its UTC time zone metadata', async () => {
   const db = schedulingDb();
-  const social = socialService(db);
+  const social = socialService(db, { oauth: { status: async () => ({ connected: true }) } });
   const scheduledAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   await assert.rejects(() => social.update('post-1', { scheduled_at: scheduledAt, schedule_timezone: 'Africa/Lagos' }), /approve/i);
   db.state.post.status = 'approved';
@@ -43,7 +43,7 @@ test('TikTok cannot be placed in the unattended social scheduler', async () => {
 
 test('scheduler rejects invalid and past delivery times', async () => {
   const db = schedulingDb({ status: 'approved' });
-  const social = socialService(db);
+  const social = socialService(db, { oauth: { status: async () => ({ connected: true }) } });
   await assert.rejects(() => social.update('post-1', { scheduled_at: 'not-a-date', schedule_timezone: 'Africa/Lagos' }), /date|time/i);
   await assert.rejects(() => social.update('post-1', { scheduled_at: new Date(Date.now() - 60000).toISOString(), schedule_timezone: 'Africa/Lagos' }), /future/i);
 });
