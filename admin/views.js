@@ -327,8 +327,8 @@ export function socialPostsView() {
         h('summary', {}, 'Meta setup guidance'),
         h('div', { class: 'social-detail-content' },
           h('p', {}, 'Use your existing Meta Business app. Keep the App ID and App Secret only in the existing Render portfolio service environment variables. Register the callback URL shown in the matching platform’s connection details.'),
-          h('p', {}, 'Instagram connects independently through the Instagram Professional account flow. A Facebook Page is not required for Instagram. Use the Instagram login configuration and grant instagram_basic, instagram_content_publish and business_management. Meta may require App Review and Advanced Access for accounts outside your app roles.'),
-          h('p', {}, 'Facebook publishing is separate and optional. It requires an existing Facebook Page that your profile can manage, with pages_show_list, pages_read_engagement and pages_manage_posts permissions. Your profile must have CREATE_CONTENT or MANAGE access to that Page. If you do not manage a Page, leave Facebook disconnected.'),
+          h('p', {}, 'Instagram connects independently through the Instagram Professional account flow. A Facebook Page is not required for Instagram. Do not create or select a Facebook Page or ad account for Instagram. Use the Instagram login configuration and share only your existing Instagram Professional account as the required asset; grant instagram_basic, instagram_content_publish and business_management. Meta may require App Review and Advanced Access for accounts outside your app roles.'),
+          h('p', {}, 'Facebook publishing is a separate, optional connection. It requires an existing Facebook Page that your profile can manage, with pages_show_list, pages_read_engagement and pages_manage_posts permissions. Your profile must have CREATE_CONTENT or MANAGE access to that Page. If you do not manage a Page, leave Facebook disconnected.'),
           h('a', { href: 'https://developers.facebook.com/apps/2324017911473395/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')))
     );
 
