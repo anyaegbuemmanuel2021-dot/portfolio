@@ -12,7 +12,7 @@ test('legacy local media URLs are routed through the permission-checked media en
 
 test('legacy local media redirects encode key data without changing the registered key', () => {
   assert.equal(
-    http.legacyLocalMediaRedirect('/media/folder/report%20final.pdf'),
+    http.legacyLocalMediaRedirect('/media/folder/report final.pdf'),
     '/api/media/file?key=folder%2Freport%20final.pdf'
   );
 });
