@@ -46,6 +46,15 @@ The Security & System page reports configuration posture without returning secre
 6. Rotate exposed provider credentials at the provider, then reconnect the integration through the admin workflow.
 7. Do not enable public document delivery unless the document is intentionally public and has been reviewed.
 
+## Automated repository safeguards
+
+- Dependabot proposes weekly npm dependency and GitHub Actions updates.
+- CodeQL runs on pull requests, pushes to `main`, and a weekly schedule using the extended JavaScript/TypeScript security query set.
+- CI installs the exact lockfile with `npm ci`, runs the application test suite, validates syntax and backup scripts, and audits all locked dependencies.
+- Root `SECURITY.md` documents private vulnerability reporting and safe testing expectations.
+
+These repository checks do not verify third-party account settings, deployment secrets, or cloud resource permissions.
+
 ## Remaining hardening work / limitations
 
 - Password-only sign-in does not currently enforce a second factor. Treat Google identity login as a separate configured sign-in method, not proof that MFA is enforced for every account.
