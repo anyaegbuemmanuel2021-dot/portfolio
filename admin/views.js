@@ -53,9 +53,24 @@ export function contentView(tab = 'settings') {
 // ---------- articles ----------
 export function articlesView(id) { return id ? articleEditor(id) : articleList(); }
 function articleList() {
-  const root = h('div', {}), st = { page: 1, status: '', q: '' }; const list = h('div', {});
-  async function load() { const r = await api('GET', `/admin/articles?page=${st.page}&limit=15&status=${st.status}&q=${encodeURIComponent(st.q)}`); list.replaceChildren(table([{ label: 'Title', render: a => h('a', { href: '#/articles/' + a.id }, a.title) }, { label: 'Status', render: a => badge(a.status) }, { label: 'Updated', render: a => fmtDate(a.updated_at) }, { label: '', actions: true, render: a => h('div', { class: 'row' }, a.status === 'published' && h('a', { class: 'btn sm', href: '/articles/' + a.slug, target: '_blank', rel: 'noopener' }, 'View'), h('a', { class: 'btn sm', href: '#/articles/' + a.id, 'aria-label': 'Edit ' + a.title }, 'Edit'), h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`Permanently delete “${a.title}” and its article images, tags and revisions?`, 'Delete article')) { try { await api('DELETE', '/admin/articles/' + a.id); toast('Article deleted', 'ok'); await load(); } catch (e) { toast(e.message || 'Could not delete article', 'bad'); } } } }, 'Delete')) }], r.data, { empty: 'No articles yet.' }), pager(r.meta, p => { st.page = p; load(); })); }
-  root.append(h('div', { class: 'row between' }, h('h1', {}, 'Articles'), h('a', { class: 'btn primary', href: '#/articles/new' }, '+ New article')), h('div', { class: 'row' }, h('input', { class: 'grow', type: 'search', placeholder: 'Search title…', 'aria-label': 'Search', oninput: e => { clearTimeout(st.t); st.t = setTimeout(() => { st.q = e.target.value; st.page = 1; load(); }, 300); } }), h('select', { class: 'grow', 'aria-label': 'Status filter', onchange: e => { st.status = e.target.value; st.page = 1; load(); } }, ['', 'draft', 'published', 'scheduled'].map(s => h('option', { value: s }, s || 'All statuses')))), list); load(); return root;
+  const root = h('div', {}), st = { page: 1, status: '', q: '', from: '', to: '', sort: 'updated' }; const list = h('div', {});
+  const search = h('input', { class: 'grow', type: 'search', placeholder: 'Search article titles and excerpts…', 'aria-label': 'Search articles', oninput: e => { clearTimeout(st.t); st.t = setTimeout(() => { st.q = e.target.value; st.page = 1; load(); }, 300); } });
+  const status = h('select', { class: 'grow', 'aria-label': 'Filter by article status', onchange: e => { st.status = e.target.value; st.page = 1; load(); } }, ['', 'draft', 'published', 'scheduled'].map(s => h('option', { value: s }, s ? s[0].toUpperCase() + s.slice(1) : 'All statuses')));
+  const from = h('input', { type: 'date', 'aria-label': 'Updated from', title: 'Updated from', onchange: e => { st.from = e.target.value; st.page = 1; load(); } });
+  const to = h('input', { type: 'date', 'aria-label': 'Updated to', title: 'Updated to', onchange: e => { st.to = e.target.value; st.page = 1; load(); } });
+  const sort = h('select', { 'aria-label': 'Sort articles', onchange: e => { st.sort = e.target.value; st.page = 1; load(); } }, [['updated','Recently updated'],['oldest','Oldest updated'],['title','Title A–Z']].map(([value,label]) => h('option',{value},label)));
+  async function load() {
+    const params = new URLSearchParams({ page: String(st.page), limit: '15', sort: st.sort });
+    for (const [key, value] of Object.entries({ status: st.status, q: st.q, from: st.from, to: st.to })) if (value) params.set(key, value);
+    try {
+      const r = await api('GET', '/admin/articles?' + params.toString());
+      list.replaceChildren(table([{ label: 'Title', render: a => h('a', { href: '#/articles/' + a.id }, a.title) }, { label: 'Status', render: a => badge(a.status) }, { label: 'Updated', render: a => fmtDate(a.updated_at) }, { label: '', actions: true, render: a => h('div', { class: 'row' }, a.status === 'published' && h('a', { class: 'btn sm', href: '/articles/' + a.slug, target: '_blank', rel: 'noopener' }, 'View'), h('a', { class: 'btn sm', href: '#/articles/' + a.id, 'aria-label': 'Edit ' + a.title }, 'Edit'), h('button', { class: 'btn sm danger', onclick: async () => { if (await confirmBox(`Permanently delete “${a.title}” and its article images, tags and revisions?`, 'Delete article')) { try { await api('DELETE', '/admin/articles/' + a.id); toast('Article deleted', 'ok'); await load(); } catch (e) { toast(e.message || 'Could not delete article', 'bad'); } } } }, 'Delete')) }], r.data, { empty: 'No articles match these filters.' }), pager(r.meta, p => { st.page = p; load(); }));
+    } catch (e) { list.replaceChildren(h('p', { class: 'err' }, e.message || 'Could not load articles')); }
+  }
+  const clear = h('button', { class: 'btn sm', onclick: () => { st.status = st.q = st.from = st.to = ''; st.sort = 'updated'; st.page = 1; search.value = from.value = to.value = ''; status.value = ''; sort.value = 'updated'; load(); } }, 'Clear filters');
+  root.append(h('div', { class: 'row between' }, h('div', {}, h('h1', {}, 'Articles'), h('p', { class: 'muted' }, 'Search, organize and manage your published, draft and scheduled content.')), h('a', { class: 'btn primary', href: '#/articles/new' }, '+ New article')),
+    h('section', { class: 'article-filters panel' }, h('div', { class: 'row' }, search, status, sort), h('div', { class: 'row' }, h('label', {}, 'Updated from', from), h('label', {}, 'Updated to', to), clear)), list);
+  load(); return root;
 }
 function articleEditor(id) {
   const root = h('div', {}); let art = { title: '', content_md: '', tags: [], status: 'draft' }; const cats = [];
@@ -207,14 +222,22 @@ export function analyticsView() {
   preset(30); return root;
 }
 
-export function socialPostsView() {
+export function socialPostsView(view = 'overview') {
   const root = h('div', { class: 'social-publishing' });
   const summary = h('div', { class: 'social-overview' });
   const channels = h('div', { class: 'social-channel-grid' });
   const list = h('div', { class: 'social-queue' });
-
+  const filters = { status: '', platform: '', q: '', from: '', to: '', page: 1 };
+  const statusTabs = h('div', { class: 'tabs social-status-tabs', role: 'tablist', 'aria-label': 'Filter social posts by status' });
+  const postSearch = h('input', { class: 'grow', type: 'search', placeholder: 'Search captions or article titles…', 'aria-label': 'Search social posts', oninput: e => { clearTimeout(filters.timer); filters.timer = setTimeout(() => { filters.q = e.target.value; filters.page = 1; load(); }, 300); } });
+  const platformFilter = h('select', { 'aria-label': 'Filter by platform', onchange: e => { filters.platform = e.target.value; filters.page = 1; load(); } }, [['','All platforms'],['facebook','Facebook'],['instagram','Instagram'],['linkedin','LinkedIn'],['x','X'],['tiktok','TikTok']].map(([value,label]) => h('option',{value},label)));
+  const fromFilter = h('input', { type: 'date', 'aria-label': 'Posts from date', title: 'From date', onchange: e => { filters.from = e.target.value; filters.page = 1; load(); } });
+  const toFilter = h('input', { type: 'date', 'aria-label': 'Posts to date', title: 'To date', onchange: e => { filters.to = e.target.value; filters.page = 1; load(); } });
+  const pagination = h('div', { class: 'row between social-pagination' });
   async function load() {
-    const [s, p] = await Promise.all([api('GET', '/social/summary'), api('GET', '/social/posts?limit=100')]);
+    const query = new URLSearchParams({ limit: '15', page: String(filters.page) });
+    for (const [key, value] of Object.entries(filters)) if (value && key !== 'page' && key !== 'timer') query.set(key, value);
+    const [s, p] = await Promise.all([api('GET', '/social/summary'), view === 'posts' ? api('GET', '/social/posts?' + query.toString()) : Promise.resolve({ data: [], meta: {} })]);
     const data = s.data || {}, li = data.linkedin || {};
     const connections = data.connections || [];
     const tiktokConnection = connections.find(x => x.platform === 'tiktok');
@@ -227,9 +250,15 @@ export function socialPostsView() {
       catch (error) { tiktokCreatorError = error.message || 'Could not load TikTok creator settings'; }
     }
 
-    const totals = Object.fromEntries(['published', 'draft', 'approved', 'failed'].map(k => [k,
+    const totals = Object.fromEntries(['published', 'draft', 'approved', 'publishing', 'failed', 'paused'].map(k => [k,
       (data.rows || []).filter(x => x.status === k).reduce((n, x) => n + Number(x.count || 0), 0)
     ]));
+    const allPosts = (data.rows || []).reduce((n, x) => n + Number(x.count || 0), 0);
+    statusTabs.replaceChildren(...[['','All',allPosts],['draft','Draft',totals.draft],['approved','Approved',totals.approved],['publishing','Publishing',totals.publishing],['published','Published',totals.published],['failed','Failed',totals.failed],['paused','Paused',totals.paused]].map(([value,label,count]) => h('button', { class: 'btn sm', 'aria-pressed': String(filters.status === value), onclick: () => { filters.status = value; filters.page = 1; load(); } }, label + ' · ' + count)));
+    const meta = p.meta || {};
+    pagination.replaceChildren(h('span', { class: 'help' }, meta.total ? `Showing page ${meta.page} of ${meta.pages} · ${meta.total} posts` : 'No matching posts'),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: !meta.page || meta.page <= 1, onclick: () => { filters.page -= 1; load(); } }, 'Previous'),
+        h('button', { class: 'btn sm', disabled: !meta.pages || meta.page >= meta.pages, onclick: () => { filters.page += 1; load(); } }, 'Next')));
     const metric = (value, label, note, key) => h('article', { class: 'social-metric', 'data-tone': key },
       h('span', { class: 'social-metric-label' }, label),
       h('strong', { class: 'social-metric-value' }, String(value)),
@@ -407,17 +436,20 @@ export function socialPostsView() {
     replaceChildren(list, postCards);
   }
 
-  root.append(
-    h('header', { class: 'social-page-header' },
-      h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT DISTRIBUTION'), h('h1', {}, 'Social publishing'),
-        h('p', { class: 'muted' }, 'Manage your connected channels and prepare every post from one workspace.')),
-      h('button', { class: 'btn primary', onclick: async e => { const button = e.currentTarget; button.disabled = true; button.textContent = 'Syncing…'; try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (error) { toast(error.message, 'bad'); } finally { button.disabled = false; button.textContent = 'Sync published articles'; } } }, 'Sync published articles')),
-    summary, channels,
+  const socialTabs = h('nav', { class: 'tabs social-workspace-tabs', 'aria-label': 'Social workspace' },
+    h('a', { class: 'btn', href: '#/social', 'aria-current': String(view !== 'posts') }, 'Overview'),
+    h('a', { class: 'btn', href: '#/social/posts', 'aria-current': String(view === 'posts') }, 'Posts'));
+  const header = h('header', { class: 'social-page-header' },
+    h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT DISTRIBUTION'), h('h1', {}, view === 'posts' ? 'Social posts' : 'Social overview'),
+      h('p', { class: 'muted' }, view === 'posts' ? 'Find, review and manage every social post across your connected platforms.' : 'Manage connected accounts, account health and publishing activity.')),
+    h('button', { class: 'btn primary', onclick: async e => { const button = e.currentTarget; button.disabled = true; button.textContent = 'Syncing…'; try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (error) { toast(error.message, 'bad'); } finally { button.disabled = false; button.textContent = 'Sync published articles'; } } }, 'Sync published articles'));
+  if (view === 'posts') root.append(header, socialTabs,
     h('section', { class: 'social-queue-section' },
-      h('div', { class: 'social-section-heading' }, h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT WORKFLOW'), h('h2', {}, 'Publishing queue'),
-        h('p', { class: 'muted' }, 'Review captions, approve drafts and track published content.'))),
-      list)
-  );
+      h('div', { class: 'social-section-heading' }, h('div', {}, h('p', { class: 'social-eyebrow' }, 'POST LIBRARY'), h('h2', {}, 'All social posts'),
+        h('p', { class: 'muted' }, 'Filter by status, channel or date. Failed posts remain visible so you can diagnose and retry supported publishing flows.'))),
+      statusTabs, h('div', { class: 'row social-post-filters' }, postSearch, platformFilter, fromFilter, toFilter),
+      list, pagination));
+  else root.append(header, socialTabs, summary, channels);
 
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   if (params.get('linkedin') === 'connected') toast('LinkedIn account connected successfully', 'ok');
