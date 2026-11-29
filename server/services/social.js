@@ -155,6 +155,8 @@ export function socialService(db, { linkedin, oauth } = {}) {
       return { rows, total, page: safePage, limit: safeLimit, pages: Math.ceil(total / safeLimit) };
     },
     async update(id, input) {
+      const current = (await db.query('SELECT id,article_id,platform,status FROM social_posts WHERE id=$1', [id])).rows[0];
+      if (!current) throw new HttpError(404, 'Social post not found');
       const allowed = {};
       if (input.caption !== undefined) {
         const caption = String(input.caption).trim();
@@ -163,18 +165,78 @@ export function socialService(db, { linkedin, oauth } = {}) {
       }
       if (input.media_url !== undefined) {
         const media = String(input.media_url || '').trim();
-        if (media && !/^https:\/\//i.test(media)) throw new HttpError(422, 'Social video URL must use HTTPS');
+        if (media && !/^https:\/\//i.test(media)) throw new HttpError(422, 'Social media URL must use HTTPS');
         allowed.media_url = media || null;
       }
       if (input.status !== undefined) {
         if (!['draft','approved','paused'].includes(input.status)) throw new HttpError(422, 'Status can only be draft, approved or paused');
         allowed.status = input.status;
       }
+      if (input.scheduled_at !== undefined) {
+        if (current.platform === 'tiktok' && input.scheduled_at) throw new HttpError(422, 'TikTok cannot be scheduled for unattended publishing. Prepare and confirm each post inside TikTok.');
+        if (input.scheduled_at == null || input.scheduled_at === '') {
+          allowed.scheduled_at = null;
+        } else {
+          const scheduled = new Date(input.scheduled_at);
+          if (!Number.isFinite(scheduled.getTime())) throw new HttpError(422, 'Provide a valid scheduled date and time.');
+          if (scheduled.getTime() <= Date.now()) throw new HttpError(422, 'Choose a scheduled time in the future.');
+          const nextStatus = allowed.status || current.status;
+          if (nextStatus !== 'approved') throw new HttpError(409, 'Approve this social post before scheduling it.');
+          allowed.scheduled_at = scheduled.toISOString();
+          const timezone = String(input.schedule_timezone || 'Africa/Lagos').trim();
+          try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }); }
+          catch { throw new HttpError(422, 'Choose a valid time zone.'); }
+          allowed.schedule_timezone = timezone;
+        }
+      }
       const keys = Object.keys(allowed);
       if (!keys.length) throw new HttpError(422, 'No supported fields supplied');
       const result = await db.query(`UPDATE social_posts SET ${keys.map((k,i)=>k+'=$'+(i+1)).join(',')},updated_at=$${keys.length+1} WHERE id=$${keys.length+2} RETURNING id`, [...keys.map(k=>allowed[k]),now(),id]);
       if (!result.rowCount) throw new HttpError(404, 'Social post not found');
       return (await db.query('SELECT * FROM social_posts WHERE id=$1',[id])).rows[0];
+    },
+    async publishDuePosts({ limit = 10 } = {}) {
+      const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 25);
+      const due = (await db.query(
+        "SELECT s.id,s.platform,s.caption,s.link_url,s.media_url,a.title AS article_title,a.excerpt AS article_excerpt,a.content_html AS article_content_html,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.status='approved' AND s.scheduled_at IS NOT NULL AND s.scheduled_at <= $1 AND s.platform IN ('facebook','instagram','linkedin','x') ORDER BY s.scheduled_at ASC LIMIT " + safeLimit,
+        [now()],
+      )).rows;
+      const results = [];
+      for (const post of due) {
+        const claimed = await db.query(
+          "UPDATE social_posts SET status='publishing',scheduled_at=NULL,last_error=NULL,last_attempt_at=$1,publish_attempts=COALESCE(publish_attempts,0)+1,updated_at=$1 WHERE id=$2 AND status='approved' AND scheduled_at IS NOT NULL AND scheduled_at <= $1 RETURNING id",
+          [now(), post.id],
+        );
+        if (!claimed.rowCount) continue;
+        try {
+          let result;
+          if (post.platform === 'linkedin') {
+            const connection = await linkedin?.status();
+            if (!connection?.connected) throw new Error('LinkedIn is disconnected or its access token has expired. Reconnect it before retrying this scheduled post.');
+            result = await linkedin.publishPost(post.caption, {
+              source: post.link_url, title: post.article_title,
+              description: post.article_excerpt || post.article_title,
+              image: post.article_image || firstImage(post.article_content_html),
+            });
+            await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=$3,published_at=$4,updated_at=$4 WHERE id=$5",
+              [result.post_urn || null, result.published_url || null, result.thumbnail_warning || null, now(), post.id]);
+          } else {
+            const connection = await oauth?.status(post.platform);
+            if (!connection?.connected) throw new Error(post.platform + ' is disconnected or its authorization has expired. Reconnect it before retrying this scheduled post.');
+            const mediaUrl = post.media_url || post.article_image || firstImage(post.article_content_html);
+            result = await oauth.publish(post.platform, { caption: post.caption, mediaUrl, linkUrl: post.link_url });
+            if (result.pending) throw new Error('This platform returned an asynchronous publishing receipt; scheduled publishing requires a confirmed completion before marking the post published.');
+            await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4",
+              [result.id || null, result.url || null, now(), post.id]);
+          }
+          results.push({ id: post.id, platform: post.platform, status: 'published' });
+        } catch (error) {
+          const message = String(error.message || 'Scheduled social publishing failed').slice(0, 1000);
+          await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+          results.push({ id: post.id, platform: post.platform, status: 'failed', error: message });
+        }
+      }
+      return { processed: results.length, results };
     },
     async calendar({ from, to } = {}) {
       const start = new Date(from);
@@ -185,10 +247,11 @@ export function socialService(db, { linkedin, oauth } = {}) {
       const [postRows, articleRows, queuedRows] = await Promise.all([
         db.query(
           `SELECT s.id,s.article_id,s.platform,s.status,s.published_url,s.last_error,
-            COALESCE(s.published_at,s.updated_at) AS event_at,
+            COALESCE(s.scheduled_at,s.published_at,s.updated_at) AS event_at,
             a.title AS article_title,a.slug AS article_slug
            FROM social_posts s JOIN articles a ON a.id=s.article_id
-           WHERE (s.published_at >= $1 AND s.published_at < $2)
+           WHERE (s.scheduled_at >= $1 AND s.scheduled_at < $2 AND s.status='approved')
+              OR (s.published_at >= $1 AND s.published_at < $2)
               OR (s.status IN ('failed','publishing') AND s.updated_at >= $1 AND s.updated_at < $2)
            ORDER BY event_at ASC`,
           [start.toISOString(), end.toISOString()],
@@ -200,7 +263,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
         db.query("SELECT COUNT(*) AS count FROM social_posts WHERE status IN ('draft','approved')"),
       ]);
       const events = [
-        ...postRows.rows.map(row => ({ ...row, type: 'post' })),
+        ...postRows.rows.map(row => ({ ...row, type: 'post', status: row.scheduled_at && row.status === 'approved' ? 'scheduled' : row.status })),
         ...articleRows.rows.map(row => ({
           id: row.id, article_id: row.id, type: 'article', platform: 'article', status: 'scheduled',
           event_at: row.publish_at, article_title: row.title, article_slug: row.slug, excerpt: row.excerpt,
