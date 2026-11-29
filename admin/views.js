@@ -7,6 +7,22 @@ const opt = { pickImage };
 // ---------- generic CRUD manager (content, ads, email templates …) ----------
 function crud(entity, fields, cols, { title, sortable, revisions, extraActions, canCreate = true } = {}) {
   const root = h('div', {}); const state = { q: '' };
+  const selectedPublishButton = h('button', { class: 'btn', disabled: true, onclick: async () => {
+    const ids = [...selectedPostIds];
+    if (!ids.length) return;
+    if (!await confirmBox('Publish the ' + ids.length + ' selected drafts and approved posts on connected channels now? TikTok and disconnected channels will be skipped.', 'Publish selected')) return;
+    selectedPublishButton.disabled = true; selectedPublishButton.textContent = 'Queuing selected…';
+    try {
+      const response = await api('POST', '/social/publish-selected', { ids });
+      const result = response.data || {};
+      const channels = Object.entries(result.queued_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
+      const skipped = Object.entries(result.skipped_by_platform || {}).map(([name, count]) => name.toUpperCase() + ' ' + count).join(', ');
+      toast((result.queued || 0) + ' selected posts queued' + (channels ? ' (' + channels + ')' : '') + (skipped ? '. Skipped: ' + skipped : ''), result.queued ? 'ok' : 'bad');
+      selectedPostIds.clear(); await load();
+    } catch (error) { toast(error.message || 'Could not queue selected posts', 'bad'); }
+    finally { updateSelectedPublishButton(); }
+  } }, 'Publish selected (0)');
+  function updateSelectedPublishButton() { selectedPublishButton.disabled = selectedPostIds.size === 0; selectedPublishButton.textContent = 'Publish selected (' + selectedPostIds.size + ')'; }
   async function load() {
     const r = await api('GET', `/admin/${entity}?limit=200&q=${encodeURIComponent(state.q)}`); const rows = r.data;
     const t = table([...cols, { label: '', actions: true, render: row => h('div', { class: 'row' },
@@ -54,6 +70,7 @@ export function contentView(tab = 'settings') {
 export function articlesView(id) { return id ? articleEditor(id) : articleList(); }
 function articleList() {
   const root = h('div', {}), st = { page: 1, status: '', q: '', from: '', to: '', sort: 'updated', category_id: '' }; const list = h('div', {});
+  const selectedPostIds = new Set();
   const search = h('input', { class: 'grow', type: 'search', placeholder: 'Search article titles and excerpts…', 'aria-label': 'Search articles', oninput: e => { clearTimeout(st.t); st.t = setTimeout(() => { st.q = e.target.value; st.page = 1; load(); }, 300); } });
   const status = h('select', { class: 'grow', 'aria-label': 'Filter by article status', onchange: e => { st.status = e.target.value; st.page = 1; load(); } }, ['', 'draft', 'published', 'scheduled'].map(s => h('option', { value: s }, s ? s[0].toUpperCase() + s.slice(1) : 'All statuses')));
   const from = h('input', { type: 'date', 'aria-label': 'Updated from', title: 'Updated from', onchange: e => { st.from = e.target.value; st.page = 1; load(); } });
@@ -374,6 +391,7 @@ export function socialPostsView(view = 'overview') {
     );
 
     const posts = p.data || [];
+    for (const id of [...selectedPostIds]) if (!posts.some(post => post.id === id)) selectedPostIds.delete(id);
     const postCards = posts.length ? posts.map(post => {
       const postConnection = connections.find(connection => connection.platform === post.platform);
       const caption = h('textarea', { rows: 5, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
@@ -485,6 +503,7 @@ export function socialPostsView(view = 'overview') {
       };
       return h('article', { class: 'social-queue-card' },
         h('div', { class: 'social-queue-card-head' },
+          ['draft','approved'].includes(post.status) && !post.scheduled_at ? h('label', { class: 'social-post-select' }, h('input', { type: 'checkbox', checked: selectedPostIds.has(post.id), 'aria-label': 'Select ' + (post.article_title || 'post') + ' for bulk publishing', onchange: e => { if (e.target.checked) selectedPostIds.add(post.id); else selectedPostIds.delete(post.id); updateSelectedPublishButton(); } }), 'Select') : null,
           h('div', {}, h('span', { class: 'social-queue-platform' }, post.platform === 'x' ? 'X' : post.platform[0].toUpperCase() + post.platform.slice(1)),
             h('h3', {}, post.article_title || 'Untitled article'),
             h('p', { class: 'help' }, 'Added ' + fmtDate(post.created_at))),
@@ -518,10 +537,10 @@ export function socialPostsView(view = 'overview') {
           h('button', { class: 'btn', onclick: showHistory }, 'Delivery history'),
           h('button', { class: 'btn', onclick: () => save(null) }, 'Save draft'),
           post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? h('button', { class: 'btn primary', disabled: !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload), onclick: publishTikTok }, tiktokDirectPost ? 'Review & publish to TikTok' : 'Send to TikTok inbox') : null,
-          post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
+          post.platform !== 'linkedin' && post.platform !== 'tiktok' && ['draft','failed'].includes(post.status) ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this post to ' + post.platform + '? It will be sent to the connected account now.', 'Publish post')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' && !post.scheduled_at ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'tiktok' && post.status === 'publishing' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('GET', '/social/posts/' + post.id + '/status'); toast(r.data.message || ('TikTok status: ' + r.data.status), r.data.status === 'failed' ? 'bad' : 'ok'); await load(); } catch (e) { toast(e.message || 'Could not check TikTok status', 'bad'); } } }, 'Check TikTok status') : null,
-          post.platform === 'linkedin' && post.status === 'draft' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
+          post.platform === 'linkedin' && ['draft','failed'].includes(post.status) ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this LinkedIn post now?', 'Publish post')) return; try { await api('PATCH', '/social/posts/' + post.id, { status: 'approved', caption: caption.value }); const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn publishing status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message || 'LinkedIn publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'linkedin' && post.status === 'approved' && !post.scheduled_at ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn publishing status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message || 'LinkedIn publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'linkedin' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn retry status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message, 'bad'); await load(); } } }, 'Retry LinkedIn post') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { await api('PATCH', '/social/posts/' + post.id, { status: 'approved' }); const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the retry; processing is pending.' : 'Post retry submitted.', 'ok'); await load(); } catch (e) { toast(e.message || 'Retry failed', 'bad'); await load(); } } }, 'Retry post') : null,
@@ -648,6 +667,7 @@ export function socialPostsView(view = 'overview') {
             button.disabled = false; button.textContent = 'Publish all drafts';
           }
         } }, 'Publish all drafts')),
+      h('div', { class: 'row social-selection-toolbar' }, selectedPublishButton),
       statusTabs, h('div', { class: 'row social-post-filters' }, postSearch, platformFilter, fromFilter, toFilter),
       list, pagination));
   else if (view === 'calendar') root.append(header, socialTabs, calendarSection);
