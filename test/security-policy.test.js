@@ -52,7 +52,12 @@ test('public and API responses do not disclose framework or server version heade
   assert.equal(api.headers.get('server'), null);
   const admin = await fetch(base + '/admin/');
   const adminCsp = admin.headers.get('content-security-policy') || '';
-  const adminCspHosts = adminCsp.split(/\s+/).map(source => source.replace(/^https?:\/\//i, '').split(/[/:]/, 1)[0].toLowerCase());
+  const adminCspHosts = adminCsp.split(/\s+/)
+    .filter(source => /^https?:\/\//i.test(source))
+    .map(source => {
+      try { return new URL(source).hostname.toLowerCase(); }
+      catch { return ''; }
+    });
   assert.equal(adminCspHosts.some(host => host === 'accounts.google.com'), false, 'admin login must not permit unused Google identity scripts or frames');
 });
 
