@@ -6,6 +6,9 @@ export function h(tag, attrs, ...kids) {
   return e;
 }
 export function replaceChildren(parent, children) { parent.replaceChildren(...(Array.isArray(children) ? children : [children])); }
+export function navigationLinkAttributes(key, activeRoute) {
+  return { class: 'nav nav-link', href: '#/' + key, 'aria-current': key === activeRoute ? 'page' : undefined };
+}
 export const $ = (s, r = document) => r.querySelector(s);
 export const fmtDate = d => d ? new Date(d).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 export const bytes = n => n == null ? 'n/a' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
