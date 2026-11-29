@@ -86,9 +86,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
       return { status: 'published', published_url: result.published_url, post_urn: result.post_urn, ...(warning ? { warning } : {}) };
     } catch (error) {
       const message = String(error.message || 'LinkedIn publishing failed').slice(0, 1000);
-      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
-      await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform: 'linkedin', error: message });
-      return { status: 'failed', error: message };
+      await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      await recordEvent(post.id, 'publish_failed', { status: 'draft' }, { platform: 'linkedin', error: message });
+      return { status: 'draft', error: message };
     }
   }
 
