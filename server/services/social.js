@@ -104,9 +104,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
     const mediaUrl = post.media_url || post.featured_image_url || post.article_image || null;
     if (platform === 'instagram' && !mediaUrl) {
       const message = 'Instagram auto-publishing requires a public featured image or video on the article.';
-      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
-      await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform, error: message });
-      return { status: 'failed', error: message };
+      await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      await recordEvent(post.id, 'publish_failed', { status: 'draft' }, { platform, error: message });
+      return { status: 'draft', error: message };
     }
     const claim = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','failed') RETURNING id", [now(), post.id]);
     if (!claim.rowCount) return { skipped: true, reason: 'Social post is already being processed or is not a draft' };
@@ -118,8 +118,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
       return { status: 'published', published_url: result.url || null, provider_id: result.id || null };
     } catch (error) {
       const message = String(error.message || (platform + ' publishing failed')).slice(0, 1000);
-      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
-      return { status: 'failed', error: message };
+      await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+      await recordEvent(post.id, 'publish_failed', { status: 'draft' }, { platform, error: message, mode: 'automatic' });
+      return { status: 'draft', error: message };
     }
   }
 
@@ -228,10 +229,11 @@ export function socialService(db, { linkedin, oauth } = {}) {
       if (allowed.status !== undefined && allowed.status !== current.status) await recordEvent(id, 'status_changed', updated, { previous_status: current.status });
       return updated;
     },
-    async queueAllDrafts() {
-      const posts = (await db.query(
-        "SELECT id,platform,status FROM social_posts WHERE status IN ('draft','approved') AND scheduled_at IS NULL ORDER BY created_at ASC",
-      )).rows;
+    async queueAllDrafts({ ids } = {}) {
+      const selectedIds = ids === undefined ? null : [...new Set((Array.isArray(ids) ? ids : []).map(id => String(id).trim()).filter(Boolean))].slice(0, 250);
+      if (ids !== undefined && !selectedIds.length) throw new HttpError(422, 'Select at least one draft to publish.');
+      const sql = "SELECT id,platform,status FROM social_posts WHERE status IN ('draft','approved') AND scheduled_at IS NULL" + (selectedIds ? ' AND id = ANY($1)' : '') + ' ORDER BY created_at ASC';
+      const posts = (await db.query(sql, selectedIds ? [selectedIds] : [])).rows;
       const connectionState = {};
       for (const platform of ['facebook', 'instagram', 'linkedin', 'x']) {
         try {
@@ -320,9 +322,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
           results.push({ id: post.id, platform: post.platform, status: 'published' });
         } catch (error) {
           const message = String(error.message || 'Scheduled social publishing failed').slice(0, 1000);
-          await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
-          await recordEvent(post.id, 'publish_failed', { status: 'failed', scheduled_at: post.scheduled_at || null }, { platform: post.platform, error: message, scheduled_at: post.scheduled_at || null });
-          results.push({ id: post.id, platform: post.platform, status: 'failed', error: message });
+          await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
+          await recordEvent(post.id, 'publish_failed', { status: 'draft', scheduled_at: post.scheduled_at || null }, { platform: post.platform, error: message, scheduled_at: post.scheduled_at || null });
+          results.push({ id: post.id, platform: post.platform, status: 'draft', error: message });
         }
       }
       return { processed: results.length, results };
