@@ -9,7 +9,7 @@ function schedulingDb(initial = {}) {
     state,
     async query(sql, params = []) {
       if (sql.startsWith('SELECT id,article_id,platform,status,scheduled_at FROM social_posts WHERE id=$1')) return { rows: [{ id: post.id, article_id: post.article_id, platform: post.platform, status: post.status, scheduled_at: post.scheduled_at }] };
-      if (sql.startsWith('SELECT id FROM social_posts WHERE id=$1')) return { rows: [{ id: post.id }] };
+      if (sql.startsWith('SELECT id FROM social_posts WHERE id=$1')) return { rows: params[0] === post.id ? [{ id: post.id }] : [] };
       if (sql.startsWith('INSERT INTO social_post_events')) { state.events.push({ event_type: params[2], status: params[3], scheduled_at: params[4], published_at: params[5], details_json: params[6], occurred_at: params[7] }); return { rowCount: 1, rows: [] }; }
       if (sql.startsWith('SELECT id,event_type,status,scheduled_at,published_at,details_json,occurred_at FROM social_post_events')) return { rows: state.events };
       if (sql.startsWith('UPDATE social_posts SET') && sql.includes('WHERE id=$')) {
