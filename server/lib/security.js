@@ -44,3 +44,25 @@ export function openOutboundLink(tokenValue) {
     return allowed ? u.href : null;
   } catch { return null; }
 }
+
+
+// Safe, non-secret operational security summary for the authenticated admin UI.
+// Never return secret values, token material, provider IDs or raw environment data.
+export function securityPosture(appConfig, env = process.env) {
+  const checks = [
+    { key: 'auth_secret', label: 'Application encryption secret', status: appConfig.authSecret?.length >= 32 ? 'ready' : 'action_required', detail: appConfig.authSecret?.length >= 32 ? 'A strong application secret is configured.' : 'Set a unique AUTH_SECRET with at least 32 characters; rotating it requires planning for encrypted integration tokens.' },
+    { key: 'secure_cookies', label: 'Secure admin cookies', status: appConfig.isProd ? 'ready' : 'action_required', detail: appConfig.isProd ? 'Production session cookies use Secure, HttpOnly and SameSite=Strict.' : 'Production mode is not active; Secure cookies are not guaranteed.' },
+    { key: 'https_origin', label: 'Canonical HTTPS origin', status: /^https:\/\//i.test(appConfig.siteUrl || '') ? 'ready' : 'action_required', detail: /^https:\/\//i.test(appConfig.siteUrl || '') ? 'The configured canonical site URL uses HTTPS.' : 'Set SITE_URL to the canonical HTTPS origin.' },
+    { key: 'host_validation', label: 'Host header validation', status: appConfig.isProd && appConfig.enforceSiteHost ? 'ready' : 'action_required', detail: appConfig.isProd && appConfig.enforceSiteHost ? 'Production requests are checked against the configured host allowlist.' : 'Enable ENFORCE_SITE_HOST in production and configure any additional allowed hosts.' },
+    { key: 'session_lifetime', label: 'Session lifetime', status: Number(appConfig.sessionHours) > 0 && Number(appConfig.sessionHours) <= 12 ? 'ready' : 'action_required', detail: Number(appConfig.sessionHours) > 0 && Number(appConfig.sessionHours) <= 12 ? 'Absolute session lifetime is 12 hours or less.' : 'Set SESSION_HOURS to a value between 1 and 12.' },
+    { key: 'session_idle', label: 'Inactive session timeout', status: Number(appConfig.sessionIdleMinutes) > 0 && Number(appConfig.sessionIdleMinutes) <= 60 ? 'ready' : 'action_required', detail: Number(appConfig.sessionIdleMinutes) > 0 && Number(appConfig.sessionIdleMinutes) <= 60 ? 'Inactive sessions expire within 60 minutes.' : 'Set SESSION_IDLE_MINUTES to a value between 1 and 60.' },
+    { key: 'turnstile', label: 'Bot protection', status: appConfig.turnstile?.siteKey && appConfig.turnstile?.secretKey ? 'ready' : 'action_required', detail: appConfig.turnstile?.siteKey && appConfig.turnstile?.secretKey ? 'Turnstile is configured.' : 'Configure both Turnstile site and secret keys to protect supported public forms.' },
+    { key: 'trusted_proxy', label: 'Proxy-aware rate limiting', status: env.TRUST_PROXY === 'true' ? 'ready' : 'review', detail: env.TRUST_PROXY === 'true' ? 'The trusted Cloudflare visitor IP header is used when valid.' : 'Requests use the socket peer address. Confirm this is the intended source for rate limits in the current hosting setup.' },
+  ];
+  return checks;
+}
+
+
+// Documents are private by default; only the public-site raster formats are anonymously readable.
+const PUBLIC_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+export const isPublicMediaType = mimeType => PUBLIC_MEDIA_TYPES.has(String(mimeType || '').toLowerCase());

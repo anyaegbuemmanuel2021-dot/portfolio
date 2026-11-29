@@ -16,7 +16,7 @@ export function securityHeaders(res, { admin = false, api = false } = {}) {
   res.removeHeader('X-Powered-By');
   res.removeHeader('Server');
   const csp = api ? "default-src 'none'; frame-ancestors 'none'"
-    : admin ? "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
+    : admin ? "default-src 'self'; script-src 'self'; style-src 'self' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
     : "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://pagead2.googlesyndication.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: https:; connect-src 'self' https: https://challenges.cloudflare.com; frame-src https://googleads.g.doubleclick.net https://challenges.cloudflare.com; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'";
   res.setHeader('Content-Security-Policy', csp);
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', admin || api ? 'DENY' : 'SAMEORIGIN'); res.setHeader('X-Permitted-Cross-Domain-Policies', 'none'); res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin'); res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -30,6 +30,24 @@ export const parseCookies = h => Object.fromEntries((h || '').split(';').map(c =
   try { value = decodeURIComponent(value); } catch { value = ''; }
   return [k, value];
 }));
+// Require same-origin provenance for authenticated state-changing browser requests.
+// CSRF tokens remain mandatory; this check is an additional independent boundary.
+export function isAllowedRequestOrigin(headers, trustedOrigins) {
+  const origin = String(headers?.origin || '').trim();
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      return parsed.origin === origin && !parsed.username && !parsed.password && trustedOrigins.has(origin);
+    } catch { return false; }
+  }
+  const referer = String(headers?.referer || '').trim();
+  if (!referer) return false;
+  try {
+    const parsed = new URL(referer);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password && trustedOrigins.has(parsed.origin);
+  } catch { return false; }
+}
+
 export const cookie = (name, val, { maxAge, path = '/' } = {}) => `${name}=${encodeURIComponent(val)}; Path=${path}; HttpOnly; SameSite=Strict${config.isProd ? '; Secure' : ''}${maxAge != null ? `; Max-Age=${maxAge}` : ''}`;
 
 let nextRateLimitCleanup = 0;
@@ -151,11 +169,30 @@ async function tryFileWithinRoot(root, candidate) {
     return s.isFile() ? fileReal : null;
   } catch { return null; }
 }
+export function legacyLocalMediaRedirect(pathname) {
+  if (typeof pathname !== 'string' || !pathname.startsWith('/media/')) return null;
+  const key = pathname.slice('/media/'.length);
+  if (!/^[a-zA-Z0-9/_.-]{1,500}$/.test(key) || key.includes('..')) return null;
+  return '/api/media/file?key=' + encodeURIComponent(key);
+}
+
 async function serveStatic(ctx) {
   const { req, res, url } = ctx; if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError(405, 'Method not allowed');
   let p = decodeURIComponent(url.pathname); if (p.includes('\0')) throw new HttpError(400, 'Bad path');
   if (/(^|\/)(_[^/]*|README[^/]*|HOW_TO[^/]*)$/i.test(p) || /\.(md|map)$/i.test(p)) throw new HttpError(404, 'Not found'); // never serve dev docs or hosting-platform config files
   const isAdmin = p === '/admin' || p.startsWith('/admin/');
+  // Legacy local media paths must use the database-backed media endpoint.
+  // That endpoint checks the registered MIME type and requires media permission
+  // for private documents; serving the storage directory directly bypasses it.
+  if (!isAdmin && config.storage.provider === 'local' && p.startsWith('/media/')) {
+    const mediaKey = p.slice('/media/'.length);
+    if (!/^[a-zA-Z0-9/_.-]{1,500}$/.test(mediaKey) || mediaKey.includes('..')) throw new HttpError(404, 'Not found');
+    const location = legacyLocalMediaRedirect(p);
+    if (!location) throw new HttpError(404, 'Not found');
+    securityHeaders(res);
+    res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
   const legacyHtml = /\/index\.html$/i.test(p) || /^\/(?:about|projects|services|contact|articles|resume)\.html$/i.test(p);
   if (!isAdmin && legacyHtml && req.method === 'GET') {
     let canonical = p.replace(/\/index\.html$/i, '').replace(/\.html$/i, '');
@@ -171,7 +208,6 @@ async function serveStatic(ctx) {
   }
   let root = config.staticDirs.public, rel = p;
   if (isAdmin) { root = config.staticDirs.admin; rel = p.replace(/^\/admin/, '') || '/'; }
-  else if (p.startsWith('/media/') && config.storage.provider === 'local') { root = join(process.cwd(), config.storage.localDir); rel = p.slice(6); }
   else if (/^\/articles\/[^/]+\/?$/.test(p)) rel = '/article.html';
   else if (p === '/articles' || p === '/articles/') rel = '/articles.html';
   else if (p === '/sitemap.xml' || p === '/robots.txt' || p === '/ads.txt' || p === '/feed.xml') { const { dynamicText } = await import('../routes/seo.js'); const t = await dynamicText(p); if (t) { securityHeaders(res); res.writeHead(200, { 'Content-Type': mimeFor(p), 'Cache-Control': 'public, max-age=300' }); return res.end(t); } }

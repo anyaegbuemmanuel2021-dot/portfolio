@@ -1,4 +1,4 @@
-import { h, $, api, session, toast, modal, confirmBox, form, table, badge, fmtDate, bytes, lineChart } from './ui.js';
+import { h, $, api, session, toast, modal, confirmBox, form, table, badge, fmtDate, bytes, lineChart, navigationLinkAttributes, dashboardWarnings } from './ui.js';
 import { contentView, articlesView, categoriesTab, mediaView, leadsView, emailView, adsView, analyticsView, socialPostsView } from './views.js';
 const app = $('#app');
 const NAV = [['dashboard', 'Dashboard', '▦'], ['content', 'Website content', '✎'], ['articles', 'Articles', '▤'], ['social', 'Social publishing', '◉'], ['media', 'Media', '▧'], ['leads', 'Leads & CRM', '☎'], ['email', 'Email', '✉'], ['ads', 'Advertising', '₦'], ['analytics', 'Analytics', '↗'], ['system', 'Security & system', '⚙']];
@@ -19,7 +19,7 @@ function renderLogin(note) {
   } }, 'Show');
   passwordWrap.append(togglePassword);
   const msg = h('div', { class: 'err', role: 'alert' }, note || '');
-  if (reset) { const np = h('input', { type: 'password', autocomplete: 'new-password' }); app.replaceChildren(h('div', { class: 'login' }, h('h1', {}, 'Set a new password'), h('label', {}, 'New password (12+ chars, upper, lower, digit)'), np, msg, h('button', { class: 'btn primary', onclick: async () => { try { await api('POST', '/auth/reset', { token: reset, password: np.value }); history.replaceState(null, '', '/admin/'); toast('Password updated. Sign in.', 'ok'); renderLogin(); } catch (e) { msg.textContent = e.message; } } }, 'Update password'))); return; }
+  if (reset) { const np = h('input', { id: 'reset-new-password', type: 'password', autocomplete: 'new-password', minlength: '12', maxlength: '200' }); app.replaceChildren(h('div', { class: 'login' }, h('h1', {}, 'Set a new password'), h('label', {}, 'New password (12+ chars, upper, lower, digit)'), passwordVisibility(np, 'new password'), msg, h('button', { class: 'btn primary', onclick: async () => { try { await api('POST', '/auth/reset', { token: reset, password: np.value }); history.replaceState(null, '', '/admin/'); toast('Password updated. Sign in.', 'ok'); renderLogin(); } catch (e) { msg.textContent = e.message; } } }, 'Update password'))); return; }
   const go = async ev => { ev.preventDefault(); msg.textContent = ''; try { const r = await api('POST', '/auth/login', { email: email.value, password: pw.value }); session.csrf = r.data.csrf; session.admin = r.data.admin; start(); } catch (e) { msg.textContent = e.message; } };
   app.replaceChildren(h('div', { class: 'login' }, h('h1', {}, 'Admin sign in'),
     h('form', { onsubmit: go }, h('label', { for: 'em' }, 'Email'), email, h('label', { for: 'pw' }, 'Password'), passwordWrap, msg,
@@ -29,10 +29,81 @@ function renderLogin(note) {
 
 // ---------- shell + router ----------
 function shell(content) {
-  const side = h('nav', { class: 'side', 'aria-label': 'Main' }, h('div', { class: 'brand' }, 'Admin', h('span', {}, '.')), NAV.map(([k, l, i]) => h('a', { class: 'nav', href: '#/' + k, 'aria-current': route()[0] === k ? 'page' : undefined, onclick: () => closeNav() }, h('span', { 'aria-hidden': 'true' }, i), l)), h('a', { class: 'nav', href: '/', target: '_blank', rel: 'noopener' }, h('span', { 'aria-hidden': 'true' }, '↗'), 'View site'), h('button', { class: 'btn', style: undefined, onclick: async () => { await api('POST', '/auth/logout').catch(() => {}); session.admin = null; renderLogin(); } }, 'Sign out'));
-  const scrim = h('div', { class: 'scrim', onclick: () => closeNav() }); function closeNav() { side.classList.remove('open'); scrim.classList.remove('open'); }
-  const top = h('header', { class: 'top' }, h('button', { class: 'btn sm', 'aria-label': 'Open menu', 'aria-expanded': 'false', onclick: e => { side.classList.add('open'); scrim.classList.add('open'); e.target.setAttribute('aria-expanded', 'true'); } }, '☰'), h('strong', {}, 'Admin'));
-  app.replaceChildren(h('div', { class: 'shell' }, side, h('div', {}, top, h('main', { class: 'main', id: 'view', tabindex: '-1' }, content)), scrim));
+  const activeRoute = route()[0];
+  const activeItem = NAV.find(([key]) => key === activeRoute);
+  let menuToggle;
+  function closeNav() {
+    side.classList.remove('open');
+    scrim.classList.remove('open');
+    menuToggle?.setAttribute('aria-expanded', 'false');
+  }
+  const navGroup = (label, keys) => h('section', { class: 'nav-group', 'aria-label': label },
+    h('p', { class: 'nav-group-label' }, label),
+    ...keys.map(key => {
+      const item = NAV.find(([routeKey]) => routeKey === key);
+      if (!item) return null;
+      const [routeKey, title, symbol] = item;
+      return h('a', { ...navigationLinkAttributes(routeKey, activeRoute), onclick: closeNav },
+        h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, symbol),
+        h('span', { class: 'nav-label' }, title)
+      );
+    })
+  );
+  const side = h('nav', { id: 'admin-navigation', class: 'side', 'aria-label': 'Main navigation' },
+    h('div', { class: 'side-brand' },
+      h('a', { class: 'admin-brand', href: '#/dashboard', 'aria-label': 'Portfolio admin dashboard' },
+        h('span', { class: 'admin-brand-mark', 'aria-hidden': 'true' }, 'P'),
+        h('span', { class: 'admin-brand-copy' }, h('strong', {}, 'Portfolio'), h('small', {}, 'CONTROL STUDIO'))
+      )
+    ),
+    h('div', { class: 'nav-groups' },
+      navGroup('Overview', ['dashboard']),
+      navGroup('Workspace', ['content', 'articles', 'social', 'media']),
+      navGroup('Business', ['leads', 'email', 'ads']),
+      navGroup('Insights', ['analytics', 'system'])
+    ),
+    h('div', { class: 'side-footer' },
+      h('a', { class: 'nav nav-utility', href: '/', target: '_blank', rel: 'noopener' },
+        h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, '↗'),
+        h('span', { class: 'nav-label' }, 'View live site')
+      ),
+      h('button', { class: 'btn side-signout', onclick: async () => {
+        await api('POST', '/auth/logout').catch(() => {});
+        session.admin = null;
+        renderLogin();
+      } }, 'Sign out')
+    )
+  );
+  const scrim = h('div', { class: 'scrim', onclick: closeNav, 'aria-hidden': 'true' });
+  menuToggle = h('button', {
+    class: 'btn sm top-menu',
+    type: 'button',
+    'aria-label': 'Open navigation menu',
+    'aria-controls': 'admin-navigation',
+    'aria-expanded': 'false',
+    onclick: () => {
+      const open = !side.classList.contains('open');
+      side.classList.toggle('open', open);
+      scrim.classList.toggle('open', open);
+      menuToggle.setAttribute('aria-expanded', String(open));
+    }
+  }, '☰');
+  const top = h('header', { class: 'top' },
+    menuToggle,
+    h('div', { class: 'top-context' },
+      h('span', { class: 'top-eyebrow' }, 'PORTFOLIO CONTROL'),
+      h('strong', {}, activeItem?.[1] || 'Dashboard')
+    ),
+    h('span', { class: 'top-account' }, session.admin?.email || 'Administrator')
+  );
+  app.replaceChildren(h('div', { class: 'shell' },
+    side,
+    h('div', { class: 'shell-content' },
+      top,
+      h('main', { class: 'main', id: 'view', tabindex: '-1' }, content)
+    ),
+    scrim
+  ));
 }
 const route = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || 'dashboard').split('/');
 async function render() {
@@ -47,24 +118,129 @@ window.addEventListener('hashchange', render);
 
 // ---------- dashboard ----------
 async function dashboard() {
-  const o = (await api('GET', '/system/overview')).data; const c = (n, l) => h('div', { class: 'card' }, h('div', { class: 'n' }, n ?? '—'), h('div', { class: 'l' }, l));
-  const health = o.health; const warn = []; if (!o.email.real_delivery) warn.push('Email provider is “log”: emails are recorded but NOT delivered.'); if (!health.https_cookie_secure) warn.push('Development mode: cookies are not Secure. Set NODE_ENV=production behind HTTPS.'); if (health.migrations_pending) warn.push(health.migrations_pending + ' database migration(s) pending.'); if (!o.backup) warn.push('No backup has been taken yet. Download one in Security & system → Backups.');
-  return h('div', {}, h('h1', {}, 'Dashboard'), warn.map(w => h('div', { class: 'notice' }, w)),
-    h('div', { class: 'cards' }, c(o.visitors, 'Visitors (30 d)'), c(o.page_views, 'Page views (30 d)'), c(o.articles.published, 'Published articles'), c(o.articles.draft, 'Draft articles'), c(o.articles.views, 'Article views'), c(o.project_views, 'Project views'), c(o.contact_submissions, 'Contact submissions'), c(o.leads.new, 'New leads'), c(o.leads.qualified, 'Qualified leads'), c(o.leads.converted, 'Converted leads'), c(`${o.email.sent} / ${o.email.failed}`, 'Emails sent / failed'), c(`${o.ads.impressions} / ${o.ads.clicks}`, 'Ad impressions / clicks')),
-    h('div', { class: 'panel' }, h('h2', {}, 'Traffic — last 30 days'), lineChart(o.series, [{ k: 'views', color: '#c8a96e', label: 'views' }, { k: 'visitors', color: '#60a5fa', label: 'visitors' }])),
-    h('div', { class: 'grid2' }, h('div', { class: 'panel' }, h('h2', {}, 'Recent leads'), table([{ label: 'Name', render: l => h('a', { href: '#/leads' }, l.name) }, { label: 'Status', render: l => badge(l.status) }, { label: 'When', render: l => fmtDate(l.created_at) }], o.recent_leads, { empty: 'No leads yet.' })),
-      h('div', { class: 'panel' }, h('h2', {}, 'Storage & health'), h('dl', { class: 'kv' }, h('dt', {}, 'Database'), h('dd', {}, health.database + (o.storage.db_bytes != null ? ' · ' + bytes(o.storage.db_bytes) + ' used' : '')), h('dt', {}, 'Media'), h('dd', {}, `${o.storage.media_files} files · ${bytes(o.storage.media_bytes)} (${o.storage.provider})`), h('dt', {}, 'Last backup'), h('dd', {}, o.backup ? fmtDate(o.backup.created_at) + ' · ' + o.backup.status : 'never'), h('dt', {}, 'Email'), h('dd', {}, health.email_provider), h('dt', {}, 'AI assistant'), h('dd', {}, health.ai), h('dt', {}, 'Migrations'), h('dd', {}, health.migrations_pending ? health.migrations_pending + ' pending' : 'up to date')), db_bar(o.storage.db_bytes))));
+  const o = (await api('GET', '/system/overview')).data;
+  const health = o.health || {};
+  const warnings = dashboardWarnings(o);
+  const metric = (value, label, note) => h('article', { class: 'dashboard-metric' },
+    h('span', { class: 'dashboard-metric-label' }, label),
+    h('strong', { class: 'dashboard-metric-value' }, value ?? '—'),
+    h('span', { class: 'dashboard-metric-note' }, note)
+  );
+  const metricGroup = (title, note, items) => h('section', { class: 'dashboard-section' },
+    h('div', { class: 'dashboard-section-heading' }, h('h2', {}, title), h('p', {}, note)),
+    h('div', { class: 'cards dashboard-metrics' }, ...items)
+  );
+  const quickAction = (href, label, detail) => h('a', { class: 'dashboard-action', href },
+    h('span', { class: 'dashboard-action-title' }, label),
+    h('span', { class: 'dashboard-action-detail' }, detail),
+    h('span', { class: 'dashboard-action-arrow', 'aria-hidden': 'true' }, '↗')
+  );
+  return h('div', { class: 'dashboard' },
+    h('section', { class: 'dashboard-hero' },
+      h('div', {},
+        h('p', { class: 'dashboard-eyebrow' }, 'PORTFOLIO CONTROL STUDIO'),
+        h('h1', {}, 'Dashboard'),
+        h('p', { class: 'dashboard-intro' }, 'A clear view of your audience, content, business activity and platform health.')
+      ),
+      h('div', { class: 'dashboard-hero-actions' },
+        h('a', { class: 'btn primary', href: '#/articles/new' }, 'Create article'),
+        h('a', { class: 'btn', href: '#/social/posts' }, 'Social posts')
+      )
+    ),
+    warnings.length
+      ? h('section', { class: 'dashboard-alerts', 'aria-label': 'Operational alerts' },
+          ...warnings.map(w => h('a', { class: 'notice dashboard-alert', href: w.href, 'data-alert': w.id },
+            h('span', { class: 'dashboard-alert-mark', 'aria-hidden': 'true' }, '!'),
+            h('span', { class: 'dashboard-alert-message' }, w.message),
+            h('span', { class: 'dashboard-alert-arrow', 'aria-hidden': 'true' }, '↗')
+          ))
+        )
+      : h('p', { class: 'dashboard-healthy', role: 'status' }, 'No outstanding operational warnings were reported.'),
+    metricGroup('Audience & content', 'Portfolio activity over the last 30 days.', [
+      metric(o.visitors, 'Unique visitors', 'Last 30 days'),
+      metric(o.page_views, 'Page views', 'Last 30 days'),
+      metric(o.articles?.published, 'Published articles', 'Live on your portfolio'),
+      metric(o.articles?.draft, 'Draft articles', 'Not yet published'),
+      metric(o.articles?.views, 'Article views', 'Tracked readership'),
+      metric(o.project_views, 'Project views', 'Tracked project interest')
+    ]),
+    metricGroup('Business activity', 'Lead pipeline and email delivery totals.', [
+      metric(o.contact_submissions, 'Contact submissions', 'Website inquiries'),
+      metric(o.leads?.new, 'New leads', 'Awaiting qualification'),
+      metric(o.leads?.qualified, 'Qualified leads', 'In your pipeline'),
+      metric(o.leads?.converted, 'Converted leads', 'Marked as won'),
+      metric((o.email?.sent ?? 0) + ' / ' + (o.email?.failed ?? 0), 'Emails sent / failed', 'Provider-reported totals')
+    ]),
+    metricGroup('Advertising', 'Advertising activity reported by the existing system.', [
+      metric(o.ads?.impressions, 'Ad impressions', 'Recorded impressions'),
+      metric(o.ads?.clicks, 'Ad clicks', 'Recorded clicks')
+    ]),
+    h('div', { class: 'grid2 dashboard-detail-grid' },
+      h('section', { class: 'panel dashboard-chart-panel' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'Traffic trend'), h('span', { class: 'dashboard-panel-note' }, 'Last 30 days')),
+        lineChart(o.series || [], [{ k: 'views', color: '#d1ad70', label: 'Views' }, { k: 'visitors', color: '#4bb8ae', label: 'Visitors' }])
+      ),
+      h('section', { class: 'panel dashboard-health-panel' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'System health'), h('a', { href: '#/system/security' }, 'View system')),
+        h('dl', { class: 'kv' },
+          h('dt', {}, 'Database'), h('dd', {}, health.database || 'Unknown'),
+          h('dt', {}, 'Media storage'), h('dd', {}, (o.storage?.media_files ?? '—') + ' files · ' + bytes(o.storage?.media_bytes) + ' · ' + (o.storage?.provider || 'unknown')),
+          h('dt', {}, 'Last backup'), h('dd', {}, o.backup ? fmtDate(o.backup.created_at) + ' · ' + o.backup.status : 'No backup recorded'),
+          h('dt', {}, 'Email provider'), h('dd', {}, health.email_provider || 'Unknown'),
+          h('dt', {}, 'AI assistant'), h('dd', {}, health.ai || 'Unknown'),
+          h('dt', {}, 'Migrations'), h('dd', {}, health.migrations_pending ? health.migrations_pending + ' pending' : 'Up to date')
+        ),
+        db_bar(o.storage?.db_bytes)
+      )
+    ),
+    h('div', { class: 'grid2 dashboard-detail-grid' },
+      h('section', { class: 'panel' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'Recent leads'), h('a', { href: '#/leads' }, 'Open CRM')),
+        table([
+          { label: 'Name', render: l => h('a', { href: '#/leads' }, l.name) },
+          { label: 'Status', render: l => badge(l.status) },
+          { label: 'Received', render: l => fmtDate(l.created_at) }
+        ], o.recent_leads || [], { empty: 'No leads have been recorded yet.' })
+      ),
+      h('section', { class: 'panel dashboard-quick-actions' },
+        h('div', { class: 'dashboard-panel-heading' }, h('h2', {}, 'Quick access'), h('span', { class: 'dashboard-panel-note' }, 'Common tasks')),
+        quickAction('#/content/projects', 'Manage projects', 'Update portfolio work'),
+        quickAction('#/articles', 'Manage articles', 'Write and publish content'),
+        quickAction('#/media', 'Media library', 'Browse uploaded assets'),
+        quickAction('#/leads', 'Open leads & CRM', 'Review business inquiries')
+      )
+    )
+  );
 }
 const db_bar = b => b == null ? null : h('div', {}, h('div', { class: 'help' }, `Neon free tier ≈ 0.5–1 GB (verify current limits): ${(b / 1073741824 * 100).toFixed(1)}% of 1 GB`), h('progress', { max: 100, value: Math.min(100, b / 1073741824 * 100), 'aria-label': 'Database usage' }));
+
+// Reusable, keyboard-accessible visibility control for password inputs.
+function passwordVisibility(input, description) {
+  const toggle = h('button', {
+    class: 'password-toggle', type: 'button',
+    'aria-label': 'Show ' + description,
+    'aria-controls': input.id,
+    'aria-pressed': 'false',
+    onclick: () => {
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      toggle.textContent = visible ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-label', (visible ? 'Hide ' : 'Show ') + description);
+      toggle.setAttribute('aria-pressed', String(visible));
+    }
+  }, 'Show');
+  const wrap = h('div', { class: 'password-field' }, input, toggle);
+  return wrap;
+}
 
 // ---------- security & system ----------
 function systemView(tab = 'security') {
   const tabs = { security: 'Security', backups: 'Backups & migration', audit: 'Audit & logs' }; const body = h('div', { class: 'panel' });
   const views = {
     security: async () => {
-      const me = (await api('GET', '/auth/me')).data.admin; const ss = (await api('GET', '/auth/sessions')).data; const cur = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Current password' }), nxt = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'New password' });
+      const posture = (await api('GET', '/system/security-status')).data.checks || []; const ss = (await api('GET', '/auth/sessions')).data; const cur = h('input', { id: 'system-current-password', type: 'password', autocomplete: 'current-password', 'aria-label': 'Current password' }), nxt = h('input', { id: 'system-new-password', type: 'password', autocomplete: 'new-password', 'aria-label': 'New password' });
       {
-        body.append(h('h2', {}, 'Change password'), h('label', {}, 'Current password'), cur, h('label', {}, 'New password (12+ chars, upper, lower, digit)'), nxt, h('p', {}, h('button', { class: 'btn primary', onclick: async () => { await api('POST', '/auth/password', { current: cur.value, next: nxt.value }).then(() => { toast('Password changed; other sessions signed out', 'ok'); cur.value = nxt.value = ''; }, e => toast(e.message, 'bad')); } }, 'Change password')),
+        body.append(h('section', { class: 'security-posture', 'aria-label': 'Security posture' }, h('h2', {}, 'Security posture'), h('p', { class: 'help' }, 'Configuration checks only. No secret values are displayed.'), h('div', { class: 'security-check-grid' }, ...posture.map(c => h('article', { class: 'security-check ' + c.status }, h('div', { class: 'row between' }, h('strong', {}, c.label), badge(c.status)), h('p', {}, c.detail))))), h('h2', {}, 'Change password'), h('label', {}, 'Current password'), passwordVisibility(cur, 'current password'), h('label', {}, 'New password (12+ chars, upper, lower, digit)'), passwordVisibility(nxt, 'new password'), h('p', {}, h('button', { class: 'btn primary', onclick: async () => { await api('POST', '/auth/password', { current: cur.value, next: nxt.value }).then(() => { toast('Password changed; other sessions signed out', 'ok'); cur.value = nxt.value = ''; }, e => toast(e.message, 'bad')); } }, 'Change password')),
           h('h2', {}, 'Active sessions'), table([{ label: 'Device', k: 'user_agent' }, { label: 'Signed in', render: s => fmtDate(s.created_at) }, { label: 'Last seen', render: s => fmtDate(s.last_seen_at) }, { label: '', render: s => s.current ? badge('ok') : '' }], ss), h('p', {}, h('button', { class: 'btn', onclick: async () => { await api('POST', '/auth/sessions/revoke-others'); toast('Other sessions revoked', 'ok'); render(); } }, 'Sign out other sessions')));
       }
     },

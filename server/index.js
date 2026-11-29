@@ -3,9 +3,9 @@ import { connect } from './db.js';
 import { migrate } from './migrate.js';
 import { seed } from './seed.js';
 import { log, attachDb } from './lib/logger.js';
-import { createApp, rateLimit, mimeFor } from './lib/http.js';
+import { createApp, rateLimit, mimeFor, isAllowedRequestOrigin } from './lib/http.js';
 import { HttpError } from './lib/validate.js';
-import { safeEq } from './lib/security.js';
+import { safeEq, isPublicMediaType } from './lib/security.js';
 import { createStorage, localStorageProvider } from './providers/storage.js';
 import { createMailer } from './providers/mail.js';
 import { authService } from './services/auth.js';
@@ -40,6 +40,11 @@ export async function buildApp({ db, storage, mailer } = {}) {
     // valid key alone must never become an object-storage read capability.
     const record = (await db.query('SELECT storage_provider, mime_type FROM media_files WHERE storage_key = $1 LIMIT 1', [key])).rows[0];
     if (!record) throw new HttpError(404, 'Media not found');
+    const publicMedia = isPublicMediaType(record.mime_type);
+    if (!publicMedia) {
+      const access = await auth.resolve(ctx.cookies.sid);
+      if (!access?.admin.permissions.includes('media')) throw new HttpError(404, 'Media not found');
+    }
     const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
     if (!allowedTypes.has(record.mime_type)) throw new HttpError(404, 'Media not found');
     let body;
@@ -48,7 +53,7 @@ export async function buildApp({ db, storage, mailer } = {}) {
       else if (record.storage_provider === 'local') body = await legacyLocalStorage.get(key);
       else throw new Error('Unsupported legacy storage provider');
     } catch { throw new HttpError(404, 'Media not found'); }
-    return { __raw: true, status: 200, headers: { 'Content-Type': record.mime_type, 'Content-Length': body.length, 'Content-Disposition': 'inline', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }, body };
+    return { __raw: true, status: 200, headers: { 'Content-Type': record.mime_type, 'Content-Length': body.length, 'Content-Disposition': 'inline', 'Cache-Control': publicMedia ? 'public, max-age=31536000, immutable' : 'private, no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' }, body };
   });
   app.middleware = async (ctx, opts) => {
     const m = ctx.req.method;
@@ -61,6 +66,10 @@ export async function buildApp({ db, storage, mailer } = {}) {
         const trustedOrigins = new Set([new URL(config.siteUrl).origin, ...config.allowedOrigins]);
         if (!trustedOrigins.has(origin)) throw new HttpError(403, 'Cross-origin request blocked');
       }
+    }
+    if (config.isProd && opts.auth && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(m)) {
+      const trustedOrigins = new Set([new URL(config.siteUrl).origin, ...config.allowedOrigins]);
+      if (!isAllowedRequestOrigin(ctx.req.headers, trustedOrigins)) throw new HttpError(403, 'Authenticated changes must come from the trusted portfolio origin.');
     }
     if (!opts.auth) return; await rateLimit('adm:' + ctx.ipHash, 300, 60e3, db);
     const r = await auth.resolve(ctx.cookies.sid); if (!r) throw new HttpError(401, 'Authentication required');

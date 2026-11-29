@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: browser-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   browser:
     name: Chromium responsive and authenticated admin sweep
@@ -28,27 +32,35 @@ jobs:
       SITE_URL: http://127.0.0.1:8799
       DATABASE_URL: sqlite:./data/e2e.sqlite
       LOCAL_MEDIA_DIR: ./data/e2e-media
-      AUTH_SECRET: e2e-only-secret-not-used-in-production-00000000000000000000
       OWNER_EMAIL: e2e-owner@example.com
       ADMIN_EMAIL: e2e-owner@example.com
-      ADMIN_PASSWORD: E2E-Only-Strong-Password-2026!
       WHATSAPP_NUMBER: "2347046947391"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
       - name: Install application and browser-test dependencies
         run: |
-          npm install
+          npm install --no-audit --no-fund
           npm install --no-save --no-package-lock playwright
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+
+      - name: Generate ephemeral E2E credentials
+        shell: bash
+        run: |
+          password="E2e$(openssl rand -hex 30)A7"
+          auth_secret="$(openssl rand -hex 48)"
+          echo "::add-mask::$password"
+          echo "::add-mask::$auth_secret"
+          echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "AUTH_SECRET=$auth_secret" >> "$GITHUB_ENV"
 
       - name: Create isolated test owner
         run: node scripts/bootstrap-admin.js

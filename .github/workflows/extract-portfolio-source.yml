@@ -1,10 +1,9 @@
 name: Extract portfolio source into repository
 
+# Legacy one-off importer. Run manually only when the source archive is
+# intentionally present in the branch; ordinary code/workflow edits must not
+# invoke it.
 on:
-  push:
-    paths:
-      - "extract-portfolio-source.yml"
-      - ".github/workflows/extract-portfolio-source.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           persist-credentials: true
 
@@ -24,7 +23,10 @@ jobs:
         run: |
           set -euo pipefail
           ARCHIVE="portfolio-xoft-dbrij-no-card (1).zip"
-          test -f "$ARCHIVE"
+          if [[ ! -f "$ARCHIVE" ]]; then
+            echo "::error::Required source archive '$ARCHIVE' is not present. Add the archive intentionally before running this legacy importer."
+            exit 1
+          fi
           mkdir -p /tmp/portfolio-source
           unzip -q "$ARCHIVE" -d /tmp/portfolio-source
           test -f /tmp/portfolio-source/package.json

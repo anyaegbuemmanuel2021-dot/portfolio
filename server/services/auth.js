@@ -6,6 +6,14 @@ import { fixRow } from '../repositories/base.js';
 
 export const PERMISSIONS = ['content', 'articles', 'media', 'leads', 'email', 'ads', 'analytics', 'system', 'admins'];
 const now = () => new Date().toISOString();
+export function isSessionIdleExpired(session, nowMs = Date.now(), idleMinutes = config.sessionIdleMinutes) {
+  const lastSeen = Date.parse(session?.last_seen_at || '');
+  return !Number.isFinite(lastSeen) || nowMs - lastSeen > Math.max(1, Number(idleMinutes) || 60) * 60_000;
+}
+export function isSessionExpired(session, nowMs = Date.now(), idleMinutes = config.sessionIdleMinutes) {
+  const expires = Date.parse(session?.expires_at || '');
+  return !session || Boolean(session.revoked_at) || !Number.isFinite(expires) || expires <= nowMs || isSessionIdleExpired(session, nowMs, idleMinutes);
+}
 export function authService(db, mailer) {
   const event = (type, email, ipHash, details) => db.query('INSERT INTO security_events (id,type,email,ip_hash,details,created_at) VALUES ($1,$2,$3,$4,$5,$6)', [randomUUID(), type, email || null, ipHash || null, details || null, now()]);
   const perms = async id => { const r = (await db.query('SELECT DISTINCT p.key FROM admin_role_assignments a JOIN role_permissions rp ON rp.role_id = a.role_id JOIN permissions p ON p.id = rp.permission_id WHERE a.admin_id = $1', [id])).rows; return r.map(x => x.key); };
@@ -44,7 +52,7 @@ export function authService(db, mailer) {
     },
     async resolve(raw) {
       if (!raw) return null; const s = (await db.query('SELECT * FROM sessions WHERE token_hash = $1', [sha256(raw)])).rows[0];
-      if (!s || s.revoked_at || new Date(s.expires_at) < new Date()) return null;
+      if (!s || isSessionExpired(s)) { if (s && !s.revoked_at && isSessionIdleExpired(s)) await db.query('UPDATE sessions SET revoked_at = $1 WHERE id = $2 AND revoked_at IS NULL', [now(), s.id]); return null; }
       const a = fixRow((await db.query('SELECT * FROM admins WHERE id = $1', [s.admin_id])).rows[0]); if (!a || !a.is_active) return null;
       if (Date.now() - new Date(s.last_seen_at) > 60e3) db.query('UPDATE sessions SET last_seen_at = $1 WHERE id = $2', [now(), s.id]).catch(() => {});
       return { session: s, admin: await publicAdmin(a), csrf: csrfFor(raw) };
