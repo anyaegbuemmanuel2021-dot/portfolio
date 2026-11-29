@@ -375,6 +375,7 @@ export function socialPostsView(view = 'overview') {
 
     const posts = p.data || [];
     const postCards = posts.length ? posts.map(post => {
+      const postConnection = connections.find(connection => connection.platform === post.platform);
       const caption = h('textarea', { rows: 5, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
       const media = h('input', { type: 'url', placeholder: 'Public HTTPS image or video URL', 'aria-label': 'Public HTTPS image or video URL' }); media.value = post.media_url || post.featured_image_url || '';
       const status = h('span', { class: 'social-queue-status', 'data-status': post.scheduled_at ? 'scheduled' : post.status }, post.scheduled_at ? 'scheduled' : post.status.replace(/_/g, ' '));
@@ -385,6 +386,7 @@ export function socialPostsView(view = 'overview') {
       }
       const scheduleTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Lagos';
       const schedulePost = async () => {
+        if (!postConnection?.connected) return toast('Connect ' + post.platform + ' before scheduling this post.', 'bad');
         if (!scheduleInput.value) return toast('Choose a date and time first.', 'bad');
         const scheduled = new Date(scheduleInput.value);
         if (!Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now()) return toast('Choose a future date and time.', 'bad');
@@ -463,9 +465,9 @@ export function socialPostsView(view = 'overview') {
         post.platform !== 'tiktok' && !['published','publishing'].includes(post.status) ? h('div', { class: 'social-schedule-controls' },
           h('label', {}, post.scheduled_at ? 'Scheduled delivery' : 'Schedule delivery'),
           scheduleInput,
-          h('p', { class: 'help' }, 'Time zone: ' + scheduleTimezone + '. Scheduling requires an approved post and a connected platform account. TikTok requires creator confirmation and cannot be scheduled here.'),
+          h('p', { class: 'help' }, 'Time zone: ' + scheduleTimezone + '. Scheduling requires an approved post and a connected platform account. This Render Free service may sleep, so delivery can be delayed until it wakes. TikTok requires creator confirmation and cannot be scheduled here.'),
           h('div', { class: 'row' },
-            h('button', { class: 'btn primary', onclick: schedulePost }, post.scheduled_at ? 'Reschedule post' : 'Schedule post'),
+            h('button', { class: 'btn primary', disabled: !postConnection?.connected, onclick: schedulePost }, post.scheduled_at ? 'Reschedule post' : 'Schedule post'),
             post.scheduled_at ? h('button', { class: 'btn', onclick: cancelSchedule }, 'Cancel schedule') : null)) : null,
         post.platform === 'tiktok' ? h('div', { class: 'social-tiktok-options' },
           h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
