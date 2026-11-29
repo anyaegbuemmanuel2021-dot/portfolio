@@ -63,11 +63,13 @@ Cloudflare WAF and bot controls only inspect traffic that passes through Cloudfl
 Run in the project root:
 
 ```sh
-npm ci
+npm install --no-audit --no-fund
 npm test
 npm audit --audit-level=high
 npm run deploy:check
 ```
+
+This repository currently has no npm lockfile, so `npm install` resolves the dependency ranges at install time rather than reproducing a pinned dependency tree. Adding and maintaining a committed lockfile is a remaining supply-chain improvement; switch CI to `npm ci` after one is added and validated.
 
 Then verify manually in a staging deployment:
 
