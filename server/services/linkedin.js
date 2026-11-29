@@ -5,6 +5,7 @@ import { HttpError } from '../lib/validate.js';
 const TOKEN_KEY_PREFIX = 'linkedin_';
 const VERSION = process.env.LINKEDIN_VERSION || '202611';
 const CALLBACK_PATH = '/api/integrations/linkedin/callback';
+const providerFetch = (url, options = {}) => fetch(url, { ...options, redirect: 'error' });
 const scopes = ['openid', 'profile', 'w_member_social'];
 
 function keyFor(secret) {
@@ -153,7 +154,7 @@ export function linkedinService(db) {
       throw new HttpError(400, 'LinkedIn connection request expired or failed its security check. Please connect again.');
     }
     if (!code || !configured()) throw new HttpError(400, 'LinkedIn authorization was not completed');
-    const tokenResponse = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
+    const tokenResponse = await providerFetch('https://www.linkedin.com/oauth/v2/accessToken', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -167,7 +168,7 @@ export function linkedinService(db) {
     });
     const tokenData = await tokenResponse.json().catch(() => ({}));
     if (!tokenResponse.ok || !tokenData.access_token) throw new Error('LinkedIn token exchange failed. Recheck the app credentials and exact callback URL.');
-    const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
+    const profileResponse = await providerFetch('https://api.linkedin.com/v2/userinfo', {
       headers: { Authorization: 'Bearer ' + tokenData.access_token },
       signal: AbortSignal.timeout(15000),
     });
@@ -188,7 +189,7 @@ export function linkedinService(db) {
     const sourceUrl = resolveLinkedInThumbnailUrl(imageUrl);
     // Do not follow redirects from a content URL: an otherwise trusted image
     // host must not be able to redirect this server to an internal address.
-    const imageResponse = await fetch(sourceUrl, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const imageResponse = await providerFetch(sourceUrl, { signal: AbortSignal.timeout(15000), redirect: 'error' });
     if (!imageResponse.ok) throw new Error('Could not fetch the article featured image (HTTP ' + imageResponse.status + ').');
     const contentType = (imageResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
     if (!['image/jpeg', 'image/png', 'image/gif'].includes(contentType)) throw new Error('The article featured image must be JPG, PNG or GIF for LinkedIn.');
@@ -196,7 +197,7 @@ export function linkedinService(db) {
     if (declaredLength > 8 * 1024 * 1024) throw new Error('The article featured image is larger than LinkedIn publishing allows (8 MB limit).');
     const bytes = await readLimitedBody(imageResponse, 8 * 1024 * 1024);
     if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('The article featured image is empty or larger than 8 MB.');
-    const init = await fetch('https://api.linkedin.com/rest/images?action=initializeUpload', {
+    const init = await providerFetch('https://api.linkedin.com/rest/images?action=initializeUpload', {
       method: 'POST',
       headers: {
         Authorization: 'Bearer ' + accessToken,
@@ -214,7 +215,7 @@ export function linkedinService(db) {
     const uploadUrl = validateLinkedInUploadUrl(initData.value.uploadUrl);
     // LinkedIn's upload URL is signed by the provider. Never send the OAuth
     // bearer token to a URL returned in an API response.
-    const uploaded = await fetch(uploadUrl, {
+    const uploaded = await providerFetch(uploadUrl, {
       method: 'PUT',
       headers: { 'Content-Type': contentType },
       body: bytes,
@@ -241,7 +242,7 @@ export function linkedinService(db) {
       }
     }
     const postArticle = { ...article, ...(thumbnail ? { thumbnail } : {}) };
-    const response = await fetch('https://api.linkedin.com/rest/posts', {
+    const response = await providerFetch('https://api.linkedin.com/rest/posts', {
       method: 'POST',
       headers: {
         Authorization: 'Bearer ' + accessToken,
