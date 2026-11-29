@@ -233,7 +233,7 @@ export function socialPostsView() {
         h('p', { class: 'help' }, 'TikTok Developer setup is not required for this workflow. New articles generate a TikTok caption and hashtags here; copy them and finish publishing in the TikTok app. Nothing is sent to TikTok automatically.'),
         h('a', { class: 'btn primary', href: 'https://www.tiktok.com/', target: '_blank', rel: 'noopener noreferrer' }, 'Open TikTok'));
       return h('div', { class: 'panel' },
-        h('div', { class: 'row between' }, h('strong', {}, connection.platform[0].toUpperCase() + connection.platform.slice(1)), badge(connection.connected ? 'connected' : connection.configured ? 'ready to connect' : 'not configured')),
+        h('div', { class: 'row between' }, h('strong', {}, connection.platform[0].toUpperCase() + connection.platform.slice(1)), badge(connection.connected ? (connection.auto_post_enabled ? 'auto-posting' : 'connected') : connection.configured ? 'ready to connect' : 'not configured')),
         h('p', { class: 'help' }, connection.note),
         connection.last_error ? h('div', { class: 'notice error', role: 'alert' }, h('strong', {}, 'Last connection error'), h('p', {}, connection.last_error), h('p', {}, 'Correct this issue in Meta or retry the connection after updating the configuration.')) : null,
         h('p', { class: 'help' }, connection.account_name ? 'Connected account: ' + connection.account_name : (connection.connected ? 'Account authorized.' : 'Missing Render environment settings: ' + connection.missing.join(', '))),
@@ -241,6 +241,7 @@ export function socialPostsView() {
         h('p', { class: 'help' }, 'Required permissions: ' + connection.permissions.join(', ')),
         h('div', { class: 'row' },
           h('button', { class: 'btn primary', disabled: !connection.configured, title: connection.configured ? 'Authorize this account with the provider' : 'Add the provider credentials in Render first', onclick: () => { if (connection.configured) location.href = '/api/integrations/' + connection.platform + '/connect'; } }, connection.connected ? 'Reconnect ' + connection.platform : connection.configured ? 'Connect ' + connection.platform : 'Connect ' + connection.platform + ' — setup required'),
+          connection.connected && ['facebook','instagram','x'].includes(connection.platform) ? h('button', { class: 'btn', onclick: async () => { try { const enabled = !connection.auto_post_enabled; const r = await api('POST', '/integrations/' + connection.platform + '/auto-post', { enabled }); toast(r.data.auto_post_enabled ? 'Automatic ' + connection.platform + ' posting enabled' : 'Automatic ' + connection.platform + ' posting paused', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, connection.auto_post_enabled ? 'Pause auto-posting' : 'Enable auto-posting') : null,
           connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect ' + connection.platform + '? Publishing will stop until reconnected.', 'Disconnect')) { try { await api('POST', '/integrations/' + connection.platform + '/disconnect', {}); toast(connection.platform + ' disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null));
     });
     summary.replaceChildren(h('h2', {}, 'Social publishing status'),
@@ -257,8 +258,8 @@ export function socialPostsView() {
         h('p', {}, h('a', { href: 'https://developers.facebook.com/apps/2324017911473395/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')),
         h('p', {}, 'Instagram permissions: instagram_basic, instagram_content_publish and business_management are used for this Unified Login account-discovery flow. Meta may also require App Review and Advanced Access, including public_profile access, for accounts outside your app roles. Keep the Instagram and Facebook configuration IDs separate.')), 
       h('div', { class: 'row' }, ...Object.entries(totals).map(([k, v]) => h('span', { class: 'badge' }, k + ': ' + v))),
-      h('p', { class: 'muted' }, li.auto_post_enabled ? 'Automatic LinkedIn publishing is ON. Newly published articles are posted to your personal profile. Drafts are never posted. Facebook and Instagram remain in the manual review outbox.' : 'Automatic LinkedIn publishing is paused. Connect your account and enable automatic posting to publish future public articles.'));
-    // TikTok uses a manual handoff until the developer app is approved.
+      h('p', { class: 'muted' }, 'Facebook, Instagram, LinkedIn and X can automatically publish newly published articles when connected and enabled. TikTok requires a creator-confirmed publishing step. Drafts are never posted.'));
+    // TikTok uses a creator-confirmed handoff in accordance with TikTok's Content Sharing Guidelines.
     list.replaceChildren(p.data.length ? p.data.map(post => {
       const caption = h('textarea', { rows: 6, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
       const media = h('input', { type: 'url', placeholder: 'HTTPS social video URL', 'aria-label': 'Social video URL' }); media.value = post.media_url || '';
