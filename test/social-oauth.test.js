@@ -259,3 +259,28 @@ test('Facebook Page login explains the required Page permissions and asset when 
     }
   }
 });
+
+test('OAuth auto-post can be enabled and paused only for an authorized Facebook, Instagram or X account', async () => {
+  const keys = ['X_CLIENT_ID', 'X_CLIENT_SECRET'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.X_CLIENT_ID = 'x-test-client';
+  process.env.X_CLIENT_SECRET = 'x-test-secret';
+  try {
+    const db = memoryDb();
+    db.rows.set('social_oauth_x_access_token_enc', 'encrypted-placeholder');
+    db.rows.set('social_oauth_x_account_id', '12345');
+    db.rows.set('social_oauth_x_account_name', 'test_creator');
+    db.rows.set('social_oauth_x_expires_at', new Date(Date.now() + 60_000).toISOString());
+    const oauth = socialOAuthService(db);
+    const enabled = await oauth.setAutoPost('x', true);
+    assert.equal(enabled.connected, true);
+    assert.equal(enabled.auto_post_enabled, true);
+    const paused = await oauth.setAutoPost('x', false);
+    assert.equal(paused.auto_post_enabled, false);
+    await assert.rejects(() => oauth.setAutoPost('tiktok', true), /not available for this provider/);
+  } finally {
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
