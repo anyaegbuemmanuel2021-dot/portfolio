@@ -228,6 +228,61 @@ export function socialService(db, { linkedin, oauth } = {}) {
       if (allowed.status !== undefined && allowed.status !== current.status) await recordEvent(id, 'status_changed', updated, { previous_status: current.status });
       return updated;
     },
+    async queueAllDrafts({ limit = 250 } = {}) {
+      const safeLimit = Math.min(Math.max(Number(limit) || 250, 1), 250);
+      const candidates = (await db.query(
+        "SELECT id,platform,status FROM social_posts WHERE status IN ('draft','approved') AND scheduled_at IS NULL ORDER BY created_at ASC LIMIT " + (safeLimit + 1),
+      )).rows;
+      const posts = candidates.slice(0, safeLimit);
+      const connectionState = {};
+      for (const platform of ['facebook', 'instagram', 'linkedin', 'x']) {
+        try {
+          const connection = platform === 'linkedin' ? await linkedin?.status() : await oauth?.status(platform);
+          connectionState[platform] = Boolean(connection?.connected);
+        } catch {
+          connectionState[platform] = false;
+        }
+      }
+      const queuedByPlatform = {};
+      const skippedByPlatform = {};
+      const results = [];
+      const scheduledAt = now();
+      for (const post of posts) {
+        const platform = post.platform;
+        let reason = '';
+        if (platform === 'tiktok') {
+          reason = 'TikTok requires creator-confirmed publishing; publish this post from its individual TikTok review controls.';
+        } else if (!connectionState[platform]) {
+          reason = platform + ' is not connected or its authorization has expired. Connect it before publishing.';
+        }
+        if (reason) {
+          skippedByPlatform[platform] = (skippedByPlatform[platform] || 0) + 1;
+          results.push({ id: post.id, platform, status: 'skipped', reason });
+          continue;
+        }
+        const claim = await db.query(
+          "UPDATE social_posts SET status='approved',scheduled_at=$1,schedule_timezone=$2,updated_at=$1 WHERE id=$3 AND status IN ('draft','approved') AND scheduled_at IS NULL RETURNING id",
+          [scheduledAt, 'Africa/Lagos', post.id],
+        );
+        if (!claim.rowCount) {
+          results.push({ id: post.id, platform, status: 'skipped', reason: 'This post changed while the bulk publishing action was running.' });
+          continue;
+        }
+        await recordEvent(post.id, 'scheduled', { status: 'approved', scheduled_at: scheduledAt }, {
+          platform, mode: 'bulk_publish', timezone: 'Africa/Lagos', source_status: post.status,
+        });
+        queuedByPlatform[platform] = (queuedByPlatform[platform] || 0) + 1;
+        results.push({ id: post.id, platform, status: 'queued', scheduled_at: scheduledAt });
+      }
+      return {
+        queued: results.filter(item => item.status === 'queued').length,
+        skipped: results.filter(item => item.status === 'skipped').length,
+        queued_by_platform: queuedByPlatform,
+        skipped_by_platform: skippedByPlatform,
+        results,
+        has_more: candidates.length > safeLimit,
+      };
+    },
     async publishDuePosts({ limit = 10 } = {}) {
       const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 25);
       const due = (await db.query(
