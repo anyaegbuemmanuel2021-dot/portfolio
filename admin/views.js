@@ -58,6 +58,7 @@ function articleList() {
   const status = h('select', { class: 'grow', 'aria-label': 'Filter by article status', onchange: e => { st.status = e.target.value; st.page = 1; load(); } }, ['', 'draft', 'published', 'scheduled'].map(s => h('option', { value: s }, s ? s[0].toUpperCase() + s.slice(1) : 'All statuses')));
   const from = h('input', { type: 'date', 'aria-label': 'Updated from', title: 'Updated from', onchange: e => { st.from = e.target.value; st.page = 1; load(); } });
   const category = h('select', { 'aria-label': 'Filter by category', onchange: e => { st.category_id = e.target.value; st.page = 1; load(); } }, h('option', { value: '' }, 'All categories'));
+  const category = h('select', { 'aria-label': 'Filter by category', onchange: e => { st.category_id = e.target.value; st.page = 1; load(); } }, h('option', { value: '' }, 'All categories'));
   const to = h('input', { type: 'date', 'aria-label': 'Updated to', title: 'Updated to', onchange: e => { st.to = e.target.value; st.page = 1; load(); } });
   const sort = h('select', { 'aria-label': 'Sort articles', onchange: e => { st.sort = e.target.value; st.page = 1; load(); } }, [['updated','Recently updated'],['oldest','Oldest updated'],['title','Title A–Z']].map(([value,label]) => h('option',{value},label)));
   async function load() {
@@ -71,6 +72,7 @@ function articleList() {
   const clear = h('button', { class: 'btn sm', onclick: () => { st.status = st.q = st.from = st.to = st.category_id = ''; st.sort = 'updated'; st.page = 1; search.value = from.value = to.value = ''; status.value = category.value = ''; sort.value = 'updated'; load(); } }, 'Clear filters');
   root.append(h('div', { class: 'row between' }, h('div', {}, h('h1', {}, 'Articles'), h('p', { class: 'muted' }, 'Search, organize and manage your published, draft and scheduled content.')), h('a', { class: 'btn primary', href: '#/articles/new' }, '+ New article')),
     h('section', { class: 'article-filters panel' }, h('div', { class: 'row' }, search, status, sort), h('div', { class: 'row' }, category, h('label', {}, 'Updated from', from), h('label', {}, 'Updated to', to), clear)), list);
+  api('GET', '/admin/article_categories?limit=100').then(r => { for (const c of r.data || []) category.append(h('option', { value: c.id }, c.name)); }).catch(e => toast(e.message, 'bad'));
   api('GET', '/admin/article_categories?limit=100').then(r => { for (const c of r.data || []) category.append(h('option', { value: c.id }, c.name)); }).catch(e => toast(e.message, 'bad'));
   load(); return root;
 }
