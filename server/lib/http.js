@@ -172,7 +172,7 @@ async function tryFileWithinRoot(root, candidate) {
 export function legacyLocalMediaRedirect(pathname) {
   if (typeof pathname !== 'string' || !pathname.startsWith('/media/')) return null;
   const key = pathname.slice('/media/'.length);
-  if (!key) return null;
+  if (!/^[a-zA-Z0-9/_.-]{1,500}$/.test(key) || key.includes('..')) return null;
   return '/api/media/file?key=' + encodeURIComponent(key);
 }
 
@@ -185,6 +185,8 @@ async function serveStatic(ctx) {
   // That endpoint checks the registered MIME type and requires media permission
   // for private documents; serving the storage directory directly bypasses it.
   if (!isAdmin && config.storage.provider === 'local' && p.startsWith('/media/')) {
+    const mediaKey = p.slice('/media/'.length);
+    if (!/^[a-zA-Z0-9/_.-]{1,500}$/.test(mediaKey) || mediaKey.includes('..')) throw new HttpError(400, 'Invalid media key');
     const location = legacyLocalMediaRedirect(p);
     if (!location) throw new HttpError(404, 'Not found');
     securityHeaders(res);
