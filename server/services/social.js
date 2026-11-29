@@ -220,7 +220,13 @@ export function socialService(db, { linkedin, oauth } = {}) {
       if (!keys.length) throw new HttpError(422, 'No supported fields supplied');
       const result = await db.query(`UPDATE social_posts SET ${keys.map((k,i)=>k+'=$'+(i+1)).join(',')},updated_at=$${keys.length+1} WHERE id=$${keys.length+2} RETURNING id`, [...keys.map(k=>allowed[k]),now(),id]);
       if (!result.rowCount) throw new HttpError(404, 'Social post not found');
-      return (await db.query('SELECT * FROM social_posts WHERE id=$1',[id])).rows[0];
+      const updated = (await db.query('SELECT * FROM social_posts WHERE id=$1',[id])).rows[0];
+      if (allowed.scheduled_at !== undefined) {
+        const eventType = allowed.scheduled_at ? (current.scheduled_at ? 'rescheduled' : 'scheduled') : (current.scheduled_at ? 'schedule_cancelled' : null);
+        if (eventType) await recordEvent(id, eventType, updated, { previous_scheduled_at: current.scheduled_at || null, timezone: updated.schedule_timezone || null });
+      }
+      if (allowed.status !== undefined && allowed.status !== current.status) await recordEvent(id, 'status_changed', updated, { previous_status: current.status });
+      return updated;
     },
     async publishDuePosts({ limit = 10 } = {}) {
       const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 25);
