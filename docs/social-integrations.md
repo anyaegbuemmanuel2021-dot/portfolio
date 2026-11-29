@@ -46,3 +46,10 @@ With `video.upload`, the admin sends the prepared photo to the TikTok inbox. The
 
 ## Publishing safety
 New article posts are drafts. An admin with article permission must approve each post before sending. X posts are text-only in this implementation. Instagram uses the article's featured image by default or a supplied public HTTPS image/video URL. TikTok article drafts are prepared as photo posts; inbox upload still requires the creator to finish publishing inside TikTok. Facebook can publish the article link without a separate media file. Provider app review, account eligibility, quotas, domain verification and media requirements remain enforced by each provider.
+
+
+## Scheduled social posts
+
+Approved Facebook, Instagram, LinkedIn and X posts can be scheduled from Social publishing → Posts. The schedule is stored as a UTC timestamp with the browser's selected time-zone identifier, can be rescheduled or cancelled before delivery, and appears on the Social calendar. The server worker checks for due posts while the existing portfolio web service is running. TikTok is excluded from unattended scheduling because its Content Posting flow requires creator review and consent for each post.
+
+The current portfolio Render service uses the Free plan and may sleep when idle. The worker processes overdue posts when the service starts again, but the actual delivery time can be later than the requested time. Exact-time scheduling requires an always-on web service or a separate external scheduler. This feature does not create another Render service.
