@@ -139,7 +139,21 @@ export function socialService(db, { linkedin, oauth } = {}) {
       const where = [], params = [];
       if (status) {
         if (!['draft', 'approved', 'publishing', 'published', 'failed', 'paused'].includes(status)) throw new HttpError(422, 'Unsupported social post status');
-        params.push(status); where.push('s.status=
+        params.push(status); where.push('s.status=$' + params.length);
+      }
+      if (platform) { if (!platforms.includes(platform)) throw new HttpError(422, 'Unsupported social platform'); params.push(platform); where.push('s.platform=$' + params.length); }
+      if (q) { params.push('%' + String(q).trim().slice(0, 200).toLowerCase() + '%'); where.push('(LOWER(s.caption) LIKE $' + params.length + ' OR LOWER(a.title) LIKE $' + params.length + ')'); }
+      if (from) { params.push(from); where.push('DATE(s.created_at) >= DATE($' + params.length + ')'); }
+      if (to) { params.push(to); where.push('DATE(s.created_at) <= DATE($' + params.length + ')'); }
+      const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+      const total = Number((await db.query('SELECT COUNT(*) AS count FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause, params)).rows[0]?.count || 0);
+      const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+      const safePage = Math.max(Number.parseInt(page, 10) || 1, 1);
+      const queryParams = [...params, safeLimit, (safePage - 1) * safeLimit];
+      const sql = 'SELECT s.*,a.title AS article_title,a.slug AS article_slug,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause + ' ORDER BY s.created_at DESC LIMIT $' + (queryParams.length - 1) + ' OFFSET $' + queryParams.length;
+      const rows = (await db.query(sql, queryParams)).rows;
+      return { rows, total, page: safePage, limit: safeLimit, pages: Math.ceil(total / safeLimit) };
+    },
     async update(id, input) {
       const allowed = {};
       if (input.caption !== undefined) {
