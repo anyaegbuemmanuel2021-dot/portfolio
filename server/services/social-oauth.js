@@ -293,9 +293,9 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const status = data.data?.status || 'PROCESSING';
     return { status, detail: data.data?.fail_reason || null, url: data.data?.share_url || null, published: status === 'PUBLISH_COMPLETE', failed: status === 'FAILED' };
   }
-  async function publish(provider, { caption, mediaUrl, linkUrl, privacyLevel }) {
+  async function publish(provider, { caption, mediaUrl, linkUrl, privacyLevel, mediaType, allowComments = false, allowDuet = false, allowStitch = false, consent = false }) {
     const token = await accessToken(provider);
-    const text = String(caption || '').trim().slice(0, provider === 'x' ? 280 : provider === 'tiktok' ? 150 : 2200);
+    const text = String(caption || '').trim().slice(0, provider === 'x' ? 280 : provider === 'tiktok' ? 4000 : 2200);
     if (provider === 'facebook') {
       const pageId = await get('facebook', 'account_id');
       const body = new URLSearchParams({ message: text, access_token: token });
@@ -327,14 +327,25 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       return { id: data.data.id, url: 'https://x.com/i/web/status/' + data.data.id };
     }
     if (provider === 'tiktok') {
-      const video = validMedia(mediaUrl);
-      if (!video) throw new HttpError(422, 'TikTok publishing requires a publicly reachable HTTPS video URL.');
+      const media = validMedia(mediaUrl);
+      if (!media) throw new HttpError(422, 'TikTok publishing requires a public HTTPS image or video URL.');
+      if (consent !== true) throw new HttpError(422, 'Confirm TikTok's Music Usage Confirmation before publishing.');
       const creator = await creatorInfo();
       const allowedPrivacy = Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options : [];
       if (!privacyLevel || !allowedPrivacy.includes(privacyLevel)) throw new HttpError(422, 'Choose one of the privacy options returned by TikTok before publishing.');
-      const response = await fetch('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify({ post_info: { title: text.slice(0, 150), privacy_level: privacyLevel, disable_comment: false, disable_duet: false, disable_stitch: false }, source_info: { source: 'PULL_FROM_URL', video_url: video } }), signal: AbortSignal.timeout(30000) });
+      const isPhoto = mediaType === 'photo';
+      const postInfo = isPhoto
+        ? { title: text.slice(0, 90), description: text.slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: false, brand_organic_toggle: false }
+        : { title: text.slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: false, brand_organic_toggle: false, is_aigc: false };
+      const endpoint = isPhoto
+        ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
+        : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
+      const payload = isPhoto
+        ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO' }
+        : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
+      const response = await fetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
       const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok publish initialization failed');
-      return { id: data.data?.publish_id || null, url: null, pending: true, message: 'TikTok accepted the upload request; check Creator Inbox for final processing status.' };
+      return { id: data.data?.publish_id || null, url: null, pending: true, message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
     }
     throw new HttpError(404, 'Unsupported social platform');
   }
