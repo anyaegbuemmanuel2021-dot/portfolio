@@ -242,7 +242,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
         );
         if (!claimed.rowCount) continue;
         try {
-          await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform: post.platform, scheduled_at: post.scheduled_at || null });
+          await recordEvent(post.id, 'publishing_started', { status: 'publishing', scheduled_at: post.scheduled_at || null }, { platform: post.platform, scheduled_at: post.scheduled_at || null });
           let result;
           if (post.platform === 'linkedin') {
             const connection = await linkedin?.status();
@@ -263,12 +263,12 @@ export function socialService(db, { linkedin, oauth } = {}) {
             await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4",
               [result.id || null, result.url || null, now(), post.id]);
           }
-          await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform: post.platform, provider_post_id: result.post_urn || result.id || null, published_url: result.published_url || result.url || null, scheduled_at: post.scheduled_at || null });
+          await recordEvent(post.id, 'published', { status: 'published', scheduled_at: post.scheduled_at || null, published_at: now() }, { platform: post.platform, provider_post_id: result.post_urn || result.id || null, published_url: result.published_url || result.url || null, scheduled_at: post.scheduled_at || null });
           results.push({ id: post.id, platform: post.platform, status: 'published' });
         } catch (error) {
           const message = String(error.message || 'Scheduled social publishing failed').slice(0, 1000);
           await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
-          await recordEvent(post.id, 'publish_failed', { status: 'failed' }, { platform: post.platform, error: message, scheduled_at: post.scheduled_at || null });
+          await recordEvent(post.id, 'publish_failed', { status: 'failed', scheduled_at: post.scheduled_at || null }, { platform: post.platform, error: message, scheduled_at: post.scheduled_at || null });
           results.push({ id: post.id, platform: post.platform, status: 'failed', error: message });
         }
       }
