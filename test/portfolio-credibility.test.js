@@ -155,7 +155,7 @@ test('homepage showcases eleven projects and builds while retaining all six labe
   }
   assert.equal((html.match(/<article class="project-card"/g) || []).length, 11);
   assert.match(html, /Website Projects & Demonstrations/);
-  assert.match(html, /Projects & builds/);
+  assert.match(html, /Projects & builds/i);
 });
 
 

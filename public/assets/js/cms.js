@@ -54,6 +54,32 @@
       root.appendChild(card);
     });
   }
+  function renderHomeServices(rows) {
+    var root = $('.services-grid--complete'); if (!root || !Array.isArray(rows)) return;
+    var visible = rows.filter(function (s) { return !/^(responsive web design|ui\/?ux design)$/i.test(String(s.title || '').trim()); });
+    root.replaceChildren();
+    visible.forEach(function (s, i) {
+      var card = document.createElement('article'); card.className = 'service-card'; card.setAttribute('data-reveal', 'fade-up');
+      var iconWrap = document.createElement('div'); iconWrap.className = 'service-card__icon';
+      if (s.icon && /^fa-[a-z0-9-]+(?:\s+fa-[a-z0-9-]+)*$/i.test(s.icon)) { var glyph = document.createElement('i'); glyph.className = s.icon; glyph.setAttribute('aria-hidden', 'true'); iconWrap.appendChild(glyph); }
+      var heading = document.createElement('h3'); heading.className = 'service-card__title'; heading.textContent = safeCopy(s.title);
+      var desc = document.createElement('p'); desc.className = 'service-card__desc'; desc.textContent = safeCopy(s.summary || s.description || '');
+      var number = document.createElement('span'); number.className = 'service-card__number'; number.textContent = String(i + 1).padStart(2, '0');
+      card.append(iconWrap, heading, desc, number); root.appendChild(card);
+    });
+  }
+  function renderServiceOptions(rows) {
+    var select = $('#service'); if (!select || !Array.isArray(rows)) return;
+    var current = select.value;
+    var placeholder = select.querySelector('option[value=""]');
+    select.replaceChildren();
+    if (placeholder) select.appendChild(placeholder); else { var empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Select a service...'; select.appendChild(empty); }
+    rows.filter(function (s) { return !/^(responsive web design|ui\/?ux design)$/i.test(String(s.title || '').trim()); }).forEach(function (s) {
+      var option = document.createElement('option'); option.value = s.title; option.textContent = s.title; select.appendChild(option);
+    });
+    var other = document.createElement('option'); other.value = 'Other'; other.textContent = 'Other / Just saying hello'; select.appendChild(other);
+    if (current && Array.prototype.some.call(select.options, function (o) { return o.value === current; })) select.value = current;
+  }
   function renderSkills(rows) {
     var root = $('.skills-grid'); if (!root || !rows.length) return;
     var allowed = /^(html5?|css3?|javascript|responsive design|responsive layouts|flexbox|css grid|css animations|figma|canva|vs code|git|github|ai tools|ai video creation|prompt engineering)$/i;
@@ -245,7 +271,7 @@
     var homeGrid = $('.featured-projects__grid'); if (homeGrid && featured.length) { homeGrid.replaceChildren(); featured.slice(0, 3).forEach(function (p, i) { homeGrid.appendChild(makeProject(p, i)); }); }
     var projectGrid = $('.projects-full-grid'); if (projectGrid && projects.length) { projectGrid.replaceChildren(); projects.forEach(function (p, i) { projectGrid.appendChild(makeProject(p, i)); }); }
     document.dispatchEvent(new CustomEvent('projects:updated'));
-    renderServices(data.services || []); renderSkills(data.skills || []); renderExperience(data.experience || []); renderSocial(data.social_links || [], data.settings || {}); renderNavigation(data.navigation || []);
+    renderServices(data.services || []); renderHomeServices(data.services || []); renderServiceOptions(data.services || []); renderSkills(data.skills || []); renderExperience(data.experience || []); renderSocial(data.social_links || [], data.settings || {}); renderNavigation(data.navigation || []);
     (data.homepage_sections || []).forEach(function (section) { var root = $('[data-cms-section="' + String(section.key).replace(/[^a-z0-9_-]/gi, '') + '"]'); if (!root) return; var heading = $('[data-cms-title]', root); var body = $('[data-cms-body]', root); text(heading, safeCopy(section.title)); text(body, safeCopy(section.body)); });
     var settings = data.settings || {}; if (settings.site_title) document.title = safeCopy(settings.site_title); applySettings(settings); renderTestimonials(data.testimonials || []);
   }
