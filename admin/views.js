@@ -243,7 +243,7 @@ export function socialPostsView() {
         h('p', { class: 'help' }, 'Callback URL: ' + (connection.callback_url || 'https://anyaegbu-emmanuel.onrender.com/api/integrations/tiktok/callback')),
         !connection.configured ? h('p', { class: 'help' }, 'Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET to the existing Render portfolio service first.') : null,
         connection.last_error ? h('div', { class: 'notice error', role: 'alert' }, h('strong', {}, 'Last connection error'), h('p', {}, connection.last_error)) : null,
-        h('p', { class: 'help' }, 'Granted scopes: ' + (connection.granted_scopes || []).join(', ') + '. Direct Post requires video.publish approval; video.upload sends a ready-to-finish post to your TikTok inbox.'),
+        h('p', { class: 'help' }, 'Granted scopes: ' + (connection.granted_scopes || []).join(', ') + '. video.upload sends a ready-to-finish post to your TikTok inbox. Direct Post requires TikTok approval for video.publish; after approval, set TIKTOK_DIRECT_POST_ENABLED=true in Render and reconnect.'),
         h('div', { class: 'row' },
           h('button', { class: 'btn primary', disabled: !connection.configured, onclick: () => { if (connection.configured) location.href = '/api/integrations/tiktok/connect'; } }, connection.connected ? 'Reconnect TikTok' : 'Connect TikTok'),
           connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect TikTok? You will need to connect again before publishing.', 'Disconnect')) { try { await api('POST', '/integrations/tiktok/disconnect', {}); toast('TikTok disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null));
@@ -287,6 +287,13 @@ export function socialPostsView() {
       const allowDuet = h('input', { type: 'checkbox', 'aria-label': 'Allow Duet' });
       const allowStitch = h('input', { type: 'checkbox', 'aria-label': 'Allow Stitch' });
       const consent = h('input', { type: 'checkbox', 'aria-label': "Confirm TikTok's Music Usage Confirmation" });
+      const syncTikTokControls = () => {
+        allowComments.disabled = Boolean(tiktokCreator?.comment_disabled);
+        allowDuet.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.duet_disabled);
+        allowStitch.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.stitch_disabled);
+      };
+      mediaType.addEventListener('change', syncTikTokControls);
+      syncTikTokControls();
       const save = async next => {
         try {
           const updated = await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, ...(['linkedin'].includes(post.platform) ? {} : { media_url: media.value }), ...(next ? { status: next } : {}) });
@@ -320,7 +327,7 @@ export function socialPostsView() {
           h('label', {}, allowComments, ' Allow comments'),
           h('label', {}, allowDuet, ' Allow Duet (video only)'),
           h('label', {}, allowStitch, ' Allow Stitch (video only)'),
-          h('label', {}, consent, " By sending, I agree to TikTok's Music Usage Confirmation."),
+          h('label', {}, consent, " By posting, you agree to TikTok's Music Usage Confirmation."),
           h('p', { class: 'help' }, tiktokDirectPost ? 'You review the preview, privacy and interaction settings and confirm each post here.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.')) : null,
         post.platform === 'instagram' ? h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')) : null,
         h('p', { class: 'help' }, 'Article link: ' + post.link_url),
