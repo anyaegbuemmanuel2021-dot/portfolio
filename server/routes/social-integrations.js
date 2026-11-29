@@ -91,8 +91,8 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     }
     const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status='approved' RETURNING id", [new Date().toISOString(), row.id]);
     if (!claimed.rowCount) throw new HttpError(409, 'This post is already being processed or is not approved.');
-    await social.recordEvent(row.id, 'publishing_started', { status: 'publishing' }, { platform: row.platform, mode: 'manual' });
     try {
+      await social.recordEvent(row.id, 'publishing_started', { status: 'publishing' }, { platform: row.platform, mode: 'manual' });
       const result = await oauth.publish(row.platform, {
         caption: row.caption,
         title: row.platform === 'tiktok' ? (row.article_excerpt || row.article_title) : undefined,
