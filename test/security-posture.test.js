@@ -6,7 +6,7 @@ test('security posture reports production controls without exposing secret value
   const report = securityPosture({
     isProd: true,
     authSecret: 'a'.repeat(48),
-    sessionHours: 8,
+    sessionHours: 8, sessionIdleMinutes: 60,
     siteUrl: 'https://portfolio.example',
     allowedOrigins: ['https://portfolio.example'],
     enforceSiteHost: true,
@@ -22,10 +22,10 @@ test('security posture reports production controls without exposing secret value
 
 test('security posture flags weak or missing production controls', () => {
   const report = securityPosture({
-    isProd: true, authSecret: 'short', sessionHours: 48, siteUrl: 'http://portfolio.example',
+    isProd: true, authSecret: 'short', sessionHours: 48, sessionIdleMinutes: 120, siteUrl: 'http://portfolio.example',
     allowedOrigins: [], enforceSiteHost: false, turnstile: { siteKey: '', secretKey: '' },
   }, {});
-  for (const key of ['auth_secret', 'https_origin', 'host_validation', 'turnstile', 'session_lifetime']) {
+  for (const key of ['auth_secret', 'https_origin', 'host_validation', 'turnstile', 'session_lifetime', 'session_idle']) {
     assert.equal(report.find(x => x.key === key).status, 'action_required', key);
   }
 });
