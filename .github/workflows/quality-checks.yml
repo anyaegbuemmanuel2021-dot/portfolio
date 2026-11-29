@@ -39,3 +39,8 @@ jobs:
 
       - name: Audit all dependencies
         run: npm audit --audit-level=low
+
+      - name: Build the production container and verify non-root execution
+        run: |
+          docker build --pull --tag portfolio-security-check .
+          test "$(docker image inspect --format '{{.Config.User}}' portfolio-security-check)" = "node"
