@@ -92,7 +92,7 @@ test('due scheduled posts fail visibly when the account is disconnected', async 
     }] };
     if (sql.startsWith('INSERT INTO social_post_events')) return { rowCount: 1, rows: [] };
     if (sql.startsWith("UPDATE social_posts SET status='publishing'")) return { rowCount: 1, rows: [{ id: 'scheduled-2' }] };
-    if (sql.startsWith("UPDATE social_posts SET status='failed'")) { updates.push(params[0]); return { rowCount: 1, rows: [] }; }
+    if (sql.startsWith("UPDATE social_posts SET status='draft'")) { updates.push(params[0]); return { rowCount: 1, rows: [] }; }
     throw new Error('Unexpected SQL: ' + sql);
   } };
   const social = socialService(db, { oauth: { status: async () => ({ connected: false }) } });
