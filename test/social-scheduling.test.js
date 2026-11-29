@@ -47,3 +47,47 @@ test('scheduler rejects invalid and past delivery times', async () => {
   await assert.rejects(() => social.update('post-1', { scheduled_at: 'not-a-date', schedule_timezone: 'Africa/Lagos' }), /date|time/i);
   await assert.rejects(() => social.update('post-1', { scheduled_at: new Date(Date.now() - 60000).toISOString(), schedule_timezone: 'Africa/Lagos' }), /future/i);
 });
+
+
+test('due scheduled Facebook posts publish once and persist the provider receipt', async () => {
+  const calls = [];
+  const db = { async query(sql, params = []) {
+    if (sql.startsWith('SELECT s.id,s.platform,s.caption,s.link_url,s.media_url')) return { rows: [{
+      id: 'scheduled-1', platform: 'facebook', caption: 'Scheduled update',
+      link_url: 'https://example.com/story', media_url: null,
+      article_title: 'Story', article_excerpt: 'Summary', article_content_html: '',
+      article_image: null,
+    }] };
+    if (sql.startsWith("UPDATE social_posts SET status='publishing'")) return { rowCount: 1, rows: [{ id: 'scheduled-1' }] };
+    if (sql.startsWith("UPDATE social_posts SET status='published'")) { calls.push({ saved: params[0], url: params[1] }); return { rowCount: 1, rows: [] }; }
+    throw new Error('Unexpected SQL: ' + sql);
+  } };
+  const oauth = {
+    status: async platform => ({ connected: platform === 'facebook' }),
+    publish: async (platform, payload) => { calls.push({ platform, payload }); return { id: 'provider-123', url: 'https://facebook.com/post/123' }; },
+  };
+  const social = socialService(db, { oauth });
+  const result = await social.publishDuePosts();
+  assert.equal(result.processed, 1);
+  assert.deepEqual(result.results.map(item => item.status), ['published']);
+  assert.equal(calls[0].platform, 'facebook');
+  assert.equal(calls[1].url, 'https://facebook.com/post/123');
+});
+
+test('due scheduled posts fail visibly when the account is disconnected', async () => {
+  const updates = [];
+  const db = { async query(sql, params = []) {
+    if (sql.startsWith('SELECT s.id,s.platform,s.caption,s.link_url,s.media_url')) return { rows: [{
+      id: 'scheduled-2', platform: 'x', caption: 'Scheduled update',
+      link_url: 'https://example.com/story', media_url: null,
+      article_title: 'Story', article_excerpt: 'Summary', article_content_html: '', article_image: null,
+    }] };
+    if (sql.startsWith("UPDATE social_posts SET status='publishing'")) return { rowCount: 1, rows: [{ id: 'scheduled-2' }] };
+    if (sql.startsWith("UPDATE social_posts SET status='failed'")) { updates.push(params[0]); return { rowCount: 1, rows: [] }; }
+    throw new Error('Unexpected SQL: ' + sql);
+  } };
+  const social = socialService(db, { oauth: { status: async () => ({ connected: false }) } });
+  const result = await social.publishDuePosts();
+  assert.equal(result.results[0].status, 'failed');
+  assert.match(updates[0], /disconnected/i);
+});
