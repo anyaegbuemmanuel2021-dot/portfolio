@@ -102,7 +102,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       if (result.pending) {
         await db.query("UPDATE social_posts SET status='publishing',provider_post_id=$1,published_url=NULL,last_error=$2,updated_at=$3 WHERE id=$4", [result.id || null, result.message || 'Provider is processing this post.', new Date().toISOString(), row.id]);
         await auth.audit(ctx, 'publish_started', 'social_post', row.id, { platform: row.platform, provider_id: result.id });
-        return { status: 'publishing', pending: true, message: result.message };
+        return { status: 'publishing', pending: true, mode: result.mode || null, message: result.message };
       }
       await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4", [result.id || null, result.url || null, new Date().toISOString(), row.id]);
       await auth.audit(ctx, 'publish', 'social_post', row.id, { platform: row.platform, provider_id: result.id });
