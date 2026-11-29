@@ -66,6 +66,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       await social.recordEvent(row.id, 'publish_failed', { status: 'failed' }, { platform: 'tiktok', error });
       return { status: 'failed', checked: true, error };
     }
+    await social.recordEvent(row.id, 'provider_status', { status: 'publishing' }, { platform: 'tiktok', provider_post_id: row.provider_post_id, provider_status: result.status, message: 'TikTok is still processing this video.' });
     return { status: 'publishing', checked: true, provider_status: result.status, message: 'TikTok is still processing this video.' };
   });
   app.post('/api/social/posts/:id/publish', { auth: 'articles' }, async ctx => {
