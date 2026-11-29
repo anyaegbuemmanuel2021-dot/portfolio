@@ -31,7 +31,6 @@ jobs:
       AUTH_SECRET: e2e-only-secret-not-used-in-production-00000000000000000000
       OWNER_EMAIL: e2e-owner@example.com
       ADMIN_EMAIL: e2e-owner@example.com
-      ADMIN_PASSWORD: E2E-Only-Strong-Password-2026!
       WHATSAPP_NUMBER: "2347046947391"
     steps:
       - name: Check out repository
@@ -49,6 +48,13 @@ jobs:
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+
+      - name: Generate ephemeral E2E credential
+        shell: bash
+        run: |
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
 
       - name: Create isolated test owner
         run: node scripts/bootstrap-admin.js
