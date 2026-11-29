@@ -62,7 +62,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     }
     if (result.failed) {
       const error = String(result.detail || 'TikTok could not publish this video').slice(0, 1000);
-      await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [error, new Date().toISOString(), row.id]);
+      await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [error, new Date().toISOString(), row.id]);
       await social.recordEvent(row.id, 'publish_failed', { status: 'failed' }, { platform: 'tiktok', error });
       return { status: 'failed', checked: true, error };
     }
@@ -73,7 +73,8 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     const row = (await db.query('SELECT s.id,s.article_id,s.platform,s.caption,s.link_url,s.media_url,s.status,a.title AS article_title,a.excerpt AS article_excerpt,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.id=$1', [ctx.params.id])).rows[0];
     if (!row) throw new HttpError(404, 'Social draft not found');
     if (row.platform === 'linkedin') throw new HttpError(400, 'Use the LinkedIn publish/retry action for LinkedIn posts.');
-    if (row.status !== 'approved') throw new HttpError(409, 'Approve this draft before publishing. Nothing has been sent.');
+    if (!['draft','approved','failed'].includes(row.status)) throw new HttpError(409, 'This post is already being processed or cannot be published from its current status.');
+    if (row.status !== 'approved') await db.query("UPDATE social_posts SET status='approved',last_error=NULL,updated_at=$1 WHERE id=$2", [new Date().toISOString(), row.id]);
     const connection = await oauth.status(row.platform);
     if (!connection.connected) throw new HttpError(409, row.platform + ' is not connected or its access has expired. Connect the account before publishing.');
     if (row.platform === 'tiktok') {
@@ -120,7 +121,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     } catch (error) {
       const message = String(error.message || 'Social publishing failed').slice(0, 1000);
       await db.query("UPDATE social_posts SET status='failed',last_error=$1,updated_at=$2 WHERE id=$3", [message, new Date().toISOString(), row.id]);
-      await social.recordEvent(row.id, 'publish_failed', { status: 'failed' }, { platform: row.platform, error: message });
+      await social.recordEvent(row.id, 'publish_failed', { status: 'draft' }, { platform: row.platform, error: message });
       await auth.audit(ctx, 'publish_failed', 'social_post', row.id, { platform: row.platform, error: message });
       throw new HttpError(502, message);
     }
