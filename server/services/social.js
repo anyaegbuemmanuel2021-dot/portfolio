@@ -42,7 +42,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
       facebook: { permissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'], note: 'Connect a Facebook Page through its own Facebook Login for Business configuration. Use a USER access token configuration, add the Page as an asset, and ensure your profile has CREATE_CONTENT or MANAGE access.' },
       instagram: { permissions: ['instagram_basic', 'instagram_content_publish', 'business_management'], note: 'Uses Meta Instagram Unified Login through Facebook Login for Business. Add business_management to the same configuration and select the Instagram Professional account as an asset; a Facebook Page link is not required.' },
       x: { permissions: ['users.read', 'tweet.read', 'tweet.write', 'offline.access'], note: 'Connect an X account using OAuth 2.0 with PKCE. Posts remain approval-gated.' },
-      tiktok: { permissions: ['user.info.basic', 'video.publish', 'video.upload'], note: 'TikTok direct publishing depends on app review and approved Content Posting API scopes.' },
+      tiktok: { permissions: ['user.info.basic', 'video.publish', 'video.upload'], note: 'Manual posting mode: article captions and hashtags are prepared in the dashboard. Copy the text and finish posting in the TikTok app; no Developer app approval or OAuth connection is required.' },
     };
     const rows = [];
     for (const platform of ['facebook', 'instagram', 'linkedin', 'x', 'tiktok']) {
@@ -132,7 +132,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
       let li = { connected: false, auto_post_enabled: false };
       try { if (linkedin) li = await linkedin.status(); }
       catch { li = { connected: false, auto_post_enabled: false, unavailable: true }; }
-      return { platforms, rows, connections: connectionRows, linkedin: li, automatic_delivery: Boolean(li.connected && li.auto_post_enabled), note: 'LinkedIn publishes article text, its link and the article featured image (when present) after an article is made public. Other social platforms remain in the review outbox.' };
+      return { platforms, rows, connections: connectionRows, linkedin: li, automatic_delivery: Boolean(li.connected && li.auto_post_enabled), note: 'LinkedIn can publish automatically when enabled. Facebook, Instagram and X remain in the review outbox. TikTok captions and hashtags are prepared for manual posting in the TikTok app.' };
     }
   };
 }
