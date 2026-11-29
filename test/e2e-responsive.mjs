@@ -33,7 +33,7 @@ for (const w of widths) {
       const filters = await page.locator('.social-post-filters').count();
       const tabs = await page.locator('.social-status-tabs button').count();
       if (filters !== 1) problems.push(`${w}px social posts workspace did not render its filters`);
-      if (tabs !== 7) problems.push(`${w}px social posts workspace rendered ${tabs} status filters instead of 7`);
+      if (tabs !== 7) { const heading = await page.locator('.social-page-header h1').textContent().catch(() => 'missing heading'); const hash = await page.evaluate(() => location.hash); const body = (await page.locator('#view').innerText().catch(() => '')).slice(0, 500).replace(/\\s+/g, ' '); problems.push(`${w}px social posts workspace rendered ${tabs} status filters instead of 7 (hash=${hash}, heading=${heading}, body=${body})`); }
     }
     if (r === '#/social/calendar') {
       const grid = await page.locator('.social-calendar-grid').count();
