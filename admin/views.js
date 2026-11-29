@@ -232,6 +232,11 @@ export function socialPostsView(view = 'overview') {
   const postParams = new URLSearchParams(location.hash.split('?')[1] || '');
   const filters = { status: postParams.get('status') || '', platform: postParams.get('platform') || '', q: postParams.get('q') || '', from: postParams.get('from') || '', to: postParams.get('to') || '', page: Number(postParams.get('page') || 1) };
   const statusTabs = h('div', { class: 'tabs social-status-tabs', role: 'tablist', 'aria-label': 'Filter social posts by status' });
+  const statusDefinitions = [['','All'],['draft','Draft'],['approved','Approved'],['publishing','Publishing'],['published','Published'],['failed','Failed'],['paused','Paused']];
+  statusTabs.replaceChildren(...statusDefinitions.map(([value, label]) => h('button', {
+    class: 'btn sm', 'aria-pressed': String(filters.status === value),
+    onclick: () => { filters.status = value; filters.page = 1; load(); },
+  }, label + ' · —')));
   const postSearch = h('input', { class: 'grow', type: 'search', placeholder: 'Search captions or article titles…', 'aria-label': 'Search social posts', oninput: e => { clearTimeout(filters.timer); filters.timer = setTimeout(() => { filters.q = e.target.value; filters.page = 1; load(); }, 300); } });
   const platformFilter = h('select', { 'aria-label': 'Filter by platform', onchange: e => { filters.platform = e.target.value; filters.page = 1; load(); } }, [['','All platforms'],['facebook','Facebook'],['instagram','Instagram'],['linkedin','LinkedIn'],['x','X'],['tiktok','TikTok']].map(([value,label]) => h('option',{value},label)));
   const fromFilter = h('input', { type: 'date', 'aria-label': 'Posts from date', title: 'From date', onchange: e => { filters.from = e.target.value; filters.page = 1; load(); } });
