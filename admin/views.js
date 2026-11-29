@@ -363,7 +363,7 @@ export function socialPostsView(view = 'overview') {
         h('summary', {}, 'Meta setup guidance'),
         h('div', { class: 'social-detail-content' },
           h('p', {}, 'Use your existing Meta Business app. Keep the App ID and App Secret only in the existing Render portfolio service environment variables. Register the callback URL shown in the matching platform’s connection details.'),
-          h('p', {}, 'A Facebook Page is not required for the Instagram Unified Login flow itself. Since you plan to create a Page, you can link it to your Instagram Professional account in Meta Business and then reconnect. The current Meta error is a permissions issue, not proof that a Page is missing; if it persists, review the latest error shown in the connection details.'),
+          h('p', {}, 'A Facebook Page is not required for Instagram. The Instagram Unified Login flow itself does not need a Page or ad account. Since you plan to create a Page, you can link it to your Instagram Professional account in Meta Business and then reconnect. The current Meta error is a permissions issue, not proof that a Page is missing; if it persists, review the latest error shown in the connection details.'),
           h('p', {}, 'Facebook publishing is a separate, optional connection. It requires an existing Facebook Page that your profile can manage, with pages_show_list, pages_read_engagement and pages_manage_posts permissions. Your profile must have CREATE_CONTENT or MANAGE access to that Page. If you do not manage a Page, leave Facebook disconnected.'),
           h('a', { href: 'https://developers.facebook.com/apps/2324017911473395/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')))
     );
