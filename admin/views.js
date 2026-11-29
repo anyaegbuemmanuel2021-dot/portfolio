@@ -363,7 +363,7 @@ export function socialPostsView(view = 'overview') {
         h('summary', {}, 'Meta setup guidance'),
         h('div', { class: 'social-detail-content' },
           h('p', {}, 'Use your existing Meta Business app. Keep the App ID and App Secret only in the existing Render portfolio service environment variables. Register the callback URL shown in the matching platform’s connection details.'),
-          h('p', {}, 'Instagram connects independently through the Instagram Professional account flow. A Facebook Page is not required for Instagram. Do not create or select a Facebook Page or ad account for Instagram. Use the Instagram login configuration and share only your existing Instagram Professional account as the required asset; grant instagram_basic, instagram_content_publish and business_management. Meta may require App Review and Advanced Access for accounts outside your app roles.'),
+          h('p', {}, 'The Instagram authorization is currently being deferred while the Meta business setup is prepared. Once you have a Facebook Page, link it to your Instagram Professional account in Meta Business and make sure your profile has the right admin access; then reconnect Instagram. If Meta still rejects permissions, use the latest error shown in the connection details to diagnose the remaining setup.'),
           h('p', {}, 'Facebook publishing is a separate, optional connection. It requires an existing Facebook Page that your profile can manage, with pages_show_list, pages_read_engagement and pages_manage_posts permissions. Your profile must have CREATE_CONTENT or MANAGE access to that Page. If you do not manage a Page, leave Facebook disconnected.'),
           h('a', { href: 'https://developers.facebook.com/apps/2324017911473395/', target: '_blank', rel: 'noopener noreferrer' }, 'Open Meta for Developers')))
     );
@@ -525,7 +525,7 @@ export function socialPostsView(view = 'overview') {
     root.append(toolbar, h('div', { class: 'social-calendar-layout' },
       h('div', { class: 'social-calendar-month-panel' }, grid, queueNote),
       agenda));
-    loadCalendar().catch(error => agenda.replaceChildren(h('p', { class: 'err' }, error.message || 'Could not load the publishing calendar.')));
+    if (view === 'calendar') loadCalendar().catch(error => agenda.replaceChildren(h('p', { class: 'err' }, error.message || 'Could not load the publishing calendar.')));
     return root;
   })();
 
