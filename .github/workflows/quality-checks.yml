@@ -28,6 +28,9 @@ jobs:
       - name: Run test suite
         run: npm test
 
+      - name: Check JavaScript syntax
+        run: node --check admin/views.js && node --check server/services/social-oauth.js && node --check server/routes/social-integrations.js
+
       - name: Validate backup and restore shell scripts
         run: bash -n scripts/backup-postgres.sh scripts/prune-backups.sh scripts/restore-postgres.sh
 
