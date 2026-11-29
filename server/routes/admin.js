@@ -25,7 +25,7 @@ export function adminRoutes(app, { db, auth, articles, media, leads, email, ads,
   app.post('/api/admin/articles/:id/restore/:rev', g('articles'), async ctx => { const a = await articles.restore(ctx.params.id, ctx.params.rev, ctx.admin.id); app.invalidate(); await auth.audit(ctx, 'restore', 'article', a.id, { revision_id: ctx.params.rev }); return a; });
   app.post('/api/admin/markdown-preview', { auth: 'articles' }, async ctx => { const { renderMarkdown } = await import('../lib/markdown.js'); return { html: renderMarkdown(String(ctx.body.md || '').slice(0, 200000)) }; });
   // ---- social publishing outbox ----
-  app.get('/api/social/posts', g('articles'), async ctx => ({ data: await social.list({ status: ctx.query.status, platform: ctx.query.platform, limit: ctx.query.limit }) }));
+  app.get('/api/social/posts', g('articles'), async ctx => { const r = await social.list({ status: ctx.query.status, platform: ctx.query.platform, q: ctx.query.q, from: ctx.query.from, to: ctx.query.to, page: ctx.query.page, limit: ctx.query.limit }); return { data: r.rows, meta: { total: r.total, page: r.page, limit: r.limit, pages: r.pages } }; });
   app.get('/api/social/summary', g('articles'), () => social.summary());
   app.patch('/api/social/posts/:id', g('articles'), async ctx => { const post = await social.update(ctx.params.id, ctx.body || {}); await auth.audit(ctx, 'update', 'social_post', post.id, { platform: post.platform, status: post.status }); return post; });
   app.post('/api/social/sync', g('articles'), async ctx => { const created = await social.syncPublishedArticles(); await auth.audit(ctx, 'sync', 'social_outbox', null, { created }); return { created }; });
