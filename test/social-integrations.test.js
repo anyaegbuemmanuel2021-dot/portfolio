@@ -49,3 +49,27 @@ test('social summary remains available when LinkedIn status lookup times out', a
   assert.equal(summary.linkedin.unavailable, true);
   assert.equal(summary.automatic_delivery, false);
 });
+
+
+test('social calendar combines scheduled article dates with actual platform post outcomes and counts unscheduled drafts', async () => {
+  const db = { query: async (sql) => {
+    if (sql.includes('FROM social_posts s JOIN articles a')) return { rows: [
+      { id: 'post-1', article_id: 'article-1', platform: 'instagram', status: 'published', event_at: '2026-11-12T10:00:00.000Z', article_title: 'Published article', article_slug: 'published-article' },
+      { id: 'post-2', article_id: 'article-2', platform: 'x', status: 'failed', event_at: '2026-11-13T11:00:00.000Z', article_title: 'Failed article', article_slug: 'failed-article' },
+    ] };
+    if (sql.includes("FROM articles") && sql.includes("status = 'scheduled'")) return { rows: [
+      { id: 'article-3', title: 'Future article', slug: 'future-article', excerpt: 'A future article', publish_at: '2026-11-20T09:00:00.000Z' },
+    ] };
+    if (sql.includes('COUNT(*) AS count FROM social_posts')) return { rows: [{ count: '4' }] };
+    throw new Error('Unexpected SQL: ' + sql);
+  } };
+  const social = socialService(db);
+  const result = await social.calendar({ from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z' });
+  assert.equal(result.events.length, 3);
+  assert.deepEqual(result.events.map(event => event.type), ['post', 'post', 'article']);
+  assert.equal(result.events[0].platform, 'instagram');
+  assert.equal(result.events[1].status, 'failed');
+  assert.equal(result.events[2].status, 'scheduled');
+  assert.equal(result.events[2].article_title, 'Future article');
+  assert.equal(result.unscheduled_count, 4);
+});
