@@ -49,7 +49,8 @@ The Security & System page reports configuration posture without returning secre
 ## Automated repository safeguards
 
 - Dependabot proposes weekly npm dependency and GitHub Actions updates.
-- CodeQL runs on pull requests, pushes to `main`, and a weekly schedule using the extended JavaScript/TypeScript security query set.
+- CodeQL runs on pushes, pull requests, and a weekly schedule using the extended JavaScript/TypeScript security query set.
+- Gitleaks scans full Git history on pushes and pull requests, with an additional weekly scan.
 - CI installs the exact lockfile with `npm ci`, runs the application test suite, validates syntax and backup scripts, and audits all locked dependencies.
 - Root `SECURITY.md` documents private vulnerability reporting and safe testing expectations.
 
