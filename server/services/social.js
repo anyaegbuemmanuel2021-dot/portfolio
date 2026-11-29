@@ -210,7 +210,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
     async publishDuePosts({ limit = 10 } = {}) {
       const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 25);
       const due = (await db.query(
-        "SELECT s.id,s.platform,s.caption,s.link_url,s.media_url,a.title AS article_title,a.excerpt AS article_excerpt,a.content_html AS article_content_html,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.status='approved' AND s.scheduled_at IS NOT NULL AND s.scheduled_at <= $1 AND s.platform IN ('facebook','instagram','linkedin','x') ORDER BY s.scheduled_at ASC LIMIT " + safeLimit,
+        "SELECT s.id,s.platform,s.caption,s.link_url,s.media_url,s.scheduled_at,a.title AS article_title,a.excerpt AS article_excerpt,a.content_html AS article_content_html,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS article_image FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.status='approved' AND s.scheduled_at IS NOT NULL AND s.scheduled_at <= $1 AND s.platform IN ('facebook','instagram','linkedin','x') ORDER BY s.scheduled_at ASC LIMIT " + safeLimit,
         [now()],
       )).rows;
       const results = [];
