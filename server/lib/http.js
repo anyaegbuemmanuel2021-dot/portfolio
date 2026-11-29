@@ -30,6 +30,24 @@ export const parseCookies = h => Object.fromEntries((h || '').split(';').map(c =
   try { value = decodeURIComponent(value); } catch { value = ''; }
   return [k, value];
 }));
+// Require same-origin provenance for authenticated state-changing browser requests.
+// CSRF tokens remain mandatory; this check is an additional independent boundary.
+export function isAllowedRequestOrigin(headers, trustedOrigins) {
+  const origin = String(headers?.origin || '').trim();
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      return parsed.origin === origin && !parsed.username && !parsed.password && trustedOrigins.has(origin);
+    } catch { return false; }
+  }
+  const referer = String(headers?.referer || '').trim();
+  if (!referer) return false;
+  try {
+    const parsed = new URL(referer);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password && trustedOrigins.has(parsed.origin);
+  } catch { return false; }
+}
+
 export const cookie = (name, val, { maxAge, path = '/' } = {}) => `${name}=${encodeURIComponent(val)}; Path=${path}; HttpOnly; SameSite=Strict${config.isProd ? '; Secure' : ''}${maxAge != null ? `; Max-Age=${maxAge}` : ''}`;
 
 let nextRateLimitCleanup = 0;
