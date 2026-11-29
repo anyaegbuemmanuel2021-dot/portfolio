@@ -228,6 +228,10 @@ export function socialPostsView() {
           li.connected ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('POST', '/integrations/linkedin/auto-post', { enabled: !li.auto_post_enabled }); toast(r.data.auto_post_enabled ? 'Automatic LinkedIn posting enabled' : 'Automatic LinkedIn posting paused', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, li.auto_post_enabled ? 'Pause automatic posts' : 'Enable automatic posts') : null,
           li.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect the LinkedIn account? Automatic publishing will stop.', 'Disconnect')) { try { await api('POST', '/integrations/linkedin/disconnect', {}); toast('LinkedIn disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null),
         h('p', { class: 'help' }, 'Required LinkedIn products: Share on LinkedIn and Sign In with LinkedIn using OpenID Connect. Permissions: w_member_social, openid, profile.'));
+      if (connection.platform === 'tiktok') return h('div', { class: 'panel' },
+        h('div', { class: 'row between' }, h('strong', {}, 'TikTok'), badge('manual posting')),
+        h('p', { class: 'help' }, 'TikTok Developer setup is not required for this workflow. New articles generate a TikTok caption and hashtags here; copy them and finish publishing in the TikTok app. Nothing is sent to TikTok automatically.'),
+        h('a', { class: 'btn primary', href: 'https://www.tiktok.com/', target: '_blank', rel: 'noopener noreferrer' }, 'Open TikTok'));
       return h('div', { class: 'panel' },
         h('div', { class: 'row between' }, h('strong', {}, connection.platform[0].toUpperCase() + connection.platform.slice(1)), badge(connection.connected ? 'connected' : connection.configured ? 'ready to connect' : 'not configured')),
         h('p', { class: 'help' }, connection.note),
@@ -254,18 +258,15 @@ export function socialPostsView() {
         h('p', {}, 'Instagram permissions: instagram_basic, instagram_content_publish and business_management are used for this Unified Login account-discovery flow. Meta may also require App Review and Advanced Access, including public_profile access, for accounts outside your app roles. Keep the Instagram and Facebook configuration IDs separate.')), 
       h('div', { class: 'row' }, ...Object.entries(totals).map(([k, v]) => h('span', { class: 'badge' }, k + ': ' + v))),
       h('p', { class: 'muted' }, li.auto_post_enabled ? 'Automatic LinkedIn publishing is ON. Newly published articles are posted to your personal profile. Drafts are never posted. Facebook and Instagram remain in the manual review outbox.' : 'Automatic LinkedIn publishing is paused. Connect your account and enable automatic posting to publish future public articles.'));
-    let tiktokPrivacyOptions = [];
-    if (p.data.some(post => post.platform === 'tiktok' && post.status === 'approved')) {
-      try { const creator = (await api('GET', '/integrations/tiktok/creator-info')).data; tiktokPrivacyOptions = creator.privacy_level_options || []; } catch { /* The publish endpoint will report missing authorization. */ }
-    }
+    // TikTok uses a manual handoff until the developer app is approved.
     list.replaceChildren(p.data.length ? p.data.map(post => {
       const caption = h('textarea', { rows: 6, 'aria-label': post.platform + ' caption' }); caption.value = post.caption;
       const media = h('input', { type: 'url', placeholder: 'HTTPS social video URL', 'aria-label': 'Social video URL' }); media.value = post.media_url || '';
-      const status = h('span', { class: 'badge' }, post.status);
-      const privacy = post.platform === 'tiktok' ? h('select', { 'aria-label': 'TikTok audience', required: true }, [h('option', { value: '' }, 'Choose TikTok audience'), ...tiktokPrivacyOptions.map(value => h('option', { value }, value.replaceAll('_', ' ').toLowerCase()))]) : null;
+      const status = h('span', { class: 'badge' }, post.platform === 'tiktok' ? 'ready to copy' : post.status);
+      const privacy = null;
       const save = async next => {
         try {
-          const updated = await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, ...(post.platform === 'linkedin' ? {} : { media_url: media.value }), ...(next ? { status: next } : {}) });
+          const updated = await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, ...(['linkedin','tiktok'].includes(post.platform) ? {} : { media_url: media.value }), ...(next ? { status: next } : {}) });
           status.textContent = updated.status; toast(next === 'approved' ? 'Draft marked ready' : 'Social draft saved', 'ok');
           if (next) await load();
         } catch (e) { toast(e.message || 'Could not save social draft', 'bad'); }
@@ -274,18 +275,20 @@ export function socialPostsView() {
         h('div', { class: 'row between' }, h('h2', {}, post.platform[0].toUpperCase() + post.platform.slice(1)), status),
         h('p', { class: 'help' }, 'Article: ' + post.article_title + ' · ' + fmtDate(post.created_at)),
         h('label', {}, 'Post caption'), caption,
-        post.platform === 'linkedin' || post.platform === 'x' || post.platform === 'facebook' ? null : h('div', {}, h('label', {}, post.platform === 'instagram' ? 'Public HTTPS image or video URL (optional; article image used by default)' : 'Public HTTPS video URL (required)'), media, h('p', { class: 'help' }, post.platform === 'tiktok' ? 'TikTok requires a verified public media domain and approved Content Posting API access.' : 'Instagram requires a Professional account and a publicly reachable image or video.')),
-        privacy ? h('div', {}, h('label', {}, 'TikTok audience'), privacy, h('p', { class: 'help' }, 'Choose from the privacy options allowed for the connected creator account.')) : null,
+        post.platform === 'linkedin' || post.platform === 'x' || post.platform === 'facebook' || post.platform === 'tiktok' ? null : h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')),
+        post.platform === 'tiktok' ? h('p', { class: 'help' }, 'This is a prepared caption, not a TikTok in-app draft. Copy it, open TikTok, add your video or photo, and paste the caption before posting.') : null,
         h('p', { class: 'help' }, 'Article link: ' + post.link_url),
         post.last_error ? h('p', { class: 'err' }, 'Last error: ' + post.last_error) : null,
         post.published_url ? h('p', {}, h('a', { href: post.published_url, target: '_blank', rel: 'noopener noreferrer' }, 'View published post')) : null,
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: () => save(null) }, 'Save draft'),
-          post.platform !== 'linkedin' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
-          post.platform !== 'linkedin' && post.status === 'approved' ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', { ...(privacy ? { privacy_level: privacy.value } : {}) }); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
+          post.platform === 'tiktok' ? h('button', { class: 'btn primary', onclick: async () => { try { await navigator.clipboard.writeText(caption.value); toast('TikTok caption copied', 'ok'); } catch { caption.focus(); caption.select(); toast('Select and copy the caption manually', 'bad'); } } }, 'Copy caption') : null,
+          post.platform === 'tiktok' ? h('a', { class: 'btn', href: 'https://www.tiktok.com/', target: '_blank', rel: 'noopener noreferrer' }, 'Open TikTok') : null,
+          post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status !== 'approved' ? h('button', { class: 'btn primary', onclick: () => save('approved') }, 'Approve draft') : null,
+          post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'tiktok' && post.status === 'publishing' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('GET', '/social/posts/' + post.id + '/status'); toast(r.data.message || ('TikTok status: ' + r.data.status), r.data.status === 'failed' ? 'bad' : 'ok'); await load(); } catch (e) { toast(e.message || 'Could not check TikTok status', 'bad'); } } }, 'Check TikTok status') : null,
           post.platform === 'linkedin' && post.status === 'failed' ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('POST', '/social/posts/' + post.id + '/retry', {}); toast('LinkedIn retry status: ' + r.data.status, r.data.status === 'published' ? 'ok' : 'bad'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, 'Retry LinkedIn post') : null,
-          post.platform !== 'linkedin' ? h('button', { class: 'btn', onclick: () => save('paused') }, 'Pause') : null));
+          post.platform !== 'linkedin' && post.platform !== 'tiktok' ? h('button', { class: 'btn', onclick: () => save('paused') }, 'Pause') : null));
     }) : [h('p', { class: 'muted' }, 'No social drafts yet. Publish an article or use Sync published articles.')]);
   }
   root.append(h('div', { class: 'row between' }, h('h1', {}, 'Social publishing'), h('button', { class: 'btn', onclick: async () => { try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } }, 'Sync published articles')), summary, list);
