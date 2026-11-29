@@ -153,6 +153,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       await set('facebook', 'expires_at', expiresIn ? new Date(Date.now() + Number(expiresIn) * 1000).toISOString() : '');
       await set('facebook', 'user_token_enc', security.encrypt(userToken));
       await set('facebook', 'token_type', String(longToken.access_token ? 'long_lived_user' : (tokenData.token_type || 'provider_issued')));
+      if (await get('facebook', 'auto_post_enabled') == null) await set('facebook', 'auto_post_enabled', 'true');
       return { connected: true, account_name: page.name };
     }
     if (provider === 'instagram') {
@@ -204,6 +205,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       await set('instagram', 'api_host', 'https://graph.facebook.com');
       await set('instagram', 'auth_mode', 'unified');
       await set('instagram', 'expires_at', tokenData.expires_in ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : '');
+      if (await get('instagram', 'auto_post_enabled') == null) await set('instagram', 'auto_post_enabled', 'true');
       return { connected: true, account_name: account.username || null };
     }
     if (provider === 'x') {
@@ -213,6 +215,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       const data = await profileFetch('https://api.x.com/2/users/me?user.fields=name,username', tokenData.access_token);
       const user = data.data || {};
       await saveTokens('x', tokenData, { id: user.id, name: user.username || user.name });
+      if (await get('x', 'auto_post_enabled') == null) await set('x', 'auto_post_enabled', 'true');
       return { connected: true, account_name: user.username || user.name };
     }
     const tokenData = await exchange('https://open.tiktokapis.com/v2/oauth/token/', {
@@ -225,13 +228,13 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     return { connected: true, account_name: user.username || user.display_name };
   }
   async function status(provider, refreshAttempted = false) {
-    const [token, accountId, name, expires, refreshToken] = await Promise.all(['access_token_enc','account_id','account_name','expires_at','refresh_token_enc'].map(k => get(provider, k)));
+    const [token, accountId, name, expires, refreshToken, autoPost] = await Promise.all(['access_token_enc','account_id','account_name','expires_at','refresh_token_enc','auto_post_enabled'].map(k => get(provider, k)));
     const isExpired = Boolean(expires && new Date(expires).getTime() <= Date.now());
     if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider)) {
       try { await accessToken(provider); return status(provider, true); } catch { /* Keep the expired state visible; reconnect remains available. */ }
     }
     const lastError = await get(provider, 'last_error');
-    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider], last_error: lastError || null };
+    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider], auto_post_enabled: autoPost === 'true', last_error: lastError || null };
   }
   async function accessToken(provider) {
     const encrypted = await get(provider, 'access_token_enc');
@@ -255,6 +258,16 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       return data.access_token;
     }
     return security.decrypt(encrypted);
+  }
+  async function setAutoPost(provider, enabled) {
+    if (!['facebook', 'instagram', 'x'].includes(provider)) throw new HttpError(404, 'Automatic posting is not available for this provider.');
+    if (typeof enabled !== 'boolean') throw new HttpError(422, 'enabled must be true or false');
+    if (enabled) {
+      const current = await status(provider);
+      if (!current.connected) throw new HttpError(409, 'Connect a valid ' + provider + ' account before enabling automatic posting.');
+    }
+    await set(provider, 'auto_post_enabled', enabled ? 'true' : 'false');
+    return status(provider);
   }
   async function disconnect(provider) { if (!providerKeys[provider]) throw new HttpError(404, 'Unknown social provider'); await remove(provider); return { disconnected: true }; }
 
@@ -325,5 +338,5 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     }
     throw new HttpError(404, 'Unsupported social platform');
   }
-  return { start, complete, status, disconnect, publish, publishStatus, creatorInfo, callbacks };
+  return { start, complete, status, setAutoPost, disconnect, publish, publishStatus, creatorInfo, callbacks };
 }
