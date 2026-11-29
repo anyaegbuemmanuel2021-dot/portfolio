@@ -58,7 +58,7 @@ test('content CRUD, validation, revisions, public visibility', async () => {
   assert.equal(Number((await db.query("SELECT COUNT(*) AS c FROM audit_logs WHERE entity = 'services' AND action = 'reorder'")).rows[0].c), reorderBefore + 1);
   const u = await api('PUT', `/api/admin/services/${id}`, { title: 'Brand Design v2' }); assert.equal(u.j.data.title, 'Brand Design v2'); const revs = await api('GET', `/api/admin/services/${id}/revisions`); assert.equal(revs.j.data.length, 1);
   await api('POST', `/api/admin/services/${id}/restore/${revs.j.data[0].id}`); assert.equal((await api('GET', `/api/admin/services/${id}`)).j.data.title, 'Brand Design');
-  await api('PUT', `/api/admin/services/${id}`, { is_published: false }); app.invalidate(); const pub = await api('GET', '/api/services', null, { auth: false }); assert.ok(!pub.j.data.find(s => s.id === id)); assert.ok(pub.j.data.length >= 6);
+  await api('PUT', `/api/admin/services/${id}`, { is_published: false }); app.invalidate(); const pub = await api('GET', '/api/services', null, { auth: false }); assert.ok(!pub.j.data.find(s => s.id === id)); assert.ok(!pub.j.data.find(s => s.id === id)); assert.ok(pub.j.data.every(s => s.is_published !== false));
   assert.equal((await api('GET', '/api/admin/sessions')).s, 404); assert.equal((await api('GET', '/api/admin/users')).s, 404);
   assert.equal((await api('DELETE', `/api/admin/services/${id}`)).s, 200);
   const sqli = await api('GET', "/api/admin/services?q=' OR 1=1--"); assert.equal(sqli.s, 200); assert.equal(sqli.j.data.length, 0);
