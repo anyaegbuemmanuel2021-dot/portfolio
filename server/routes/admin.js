@@ -29,6 +29,17 @@ export function adminRoutes(app, { db, auth, articles, media, leads, email, ads,
   app.get('/api/social/summary', g('articles'), () => social.summary());
   app.patch('/api/social/posts/:id', g('articles'), async ctx => { const post = await social.update(ctx.params.id, ctx.body || {}); await auth.audit(ctx, 'update', 'social_post', post.id, { platform: post.platform, status: post.status, scheduled_at: post.scheduled_at || null }); return post; });
   app.post('/api/social/sync', g('articles'), async ctx => { const created = await social.syncPublishedArticles(); await auth.audit(ctx, 'sync', 'social_outbox', null, { created }); return { created }; });
+  app.post('/api/social/publish-selected', g('articles'), async ctx => {
+    const ids = ctx.body?.ids;
+    if (!Array.isArray(ids) || !ids.length) throw new HttpError(422, 'Select at least one draft to publish.');
+    if (ids.length > 250) throw new HttpError(422, 'Select no more than 250 posts at a time.');
+    const result = await social.queueAllDrafts({ ids });
+    await auth.audit(ctx, 'bulk_publish_selected', 'social_outbox', null, {
+      requested: ids.length, queued: result.queued, skipped: result.skipped,
+      queued_by_platform: result.queued_by_platform, skipped_by_platform: result.skipped_by_platform,
+    });
+    return { status: 202, data: result };
+  });
   app.post('/api/social/publish-all', g('articles'), async ctx => {
     const result = await social.queueAllDrafts();
     await auth.audit(ctx, 'bulk_publish_queue', 'social_outbox', null, {
