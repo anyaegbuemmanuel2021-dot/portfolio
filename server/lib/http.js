@@ -186,7 +186,7 @@ async function serveStatic(ctx) {
   // for private documents; serving the storage directory directly bypasses it.
   if (!isAdmin && config.storage.provider === 'local' && p.startsWith('/media/')) {
     const mediaKey = p.slice('/media/'.length);
-    if (!/^[a-zA-Z0-9/_.-]{1,500}$/.test(mediaKey) || mediaKey.includes('..')) throw new HttpError(400, 'Invalid media key');
+    if (!/^[a-zA-Z0-9/_.-]{1,500}$/.test(mediaKey) || mediaKey.includes('..')) throw new HttpError(404, 'Not found');
     const location = legacyLocalMediaRedirect(p);
     if (!location) throw new HttpError(404, 'Not found');
     securityHeaders(res);
