@@ -101,7 +101,10 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       url.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: callbacks.x, scope: 'users.read tweet.read tweet.write offline.access', state, code_challenge: challenge, code_challenge_method: 'S256' }).toString();
     } else {
       url = new URL('https://www.tiktok.com/v2/auth/authorize/');
-      url.search = new URLSearchParams({ client_key: clientId, redirect_uri: callbacks.tiktok, response_type: 'code', scope: 'user.info.basic,video.publish,video.upload', state, code_challenge: challenge, code_challenge_method: 'S256' }).toString();
+      const tiktokScopes = process.env.TIKTOK_DIRECT_POST_ENABLED === 'true'
+        ? 'user.info.basic,video.publish,video.upload'
+        : 'user.info.basic,video.upload';
+      url.search = new URLSearchParams({ client_key: clientId, redirect_uri: callbacks.tiktok, response_type: 'code', scope: tiktokScopes, state, code_challenge: challenge, code_challenge_method: 'S256' }).toString();
     }
     return url.href;
   }
@@ -225,16 +228,17 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const profile = await profileFetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username', token.access_token);
     const user = profile.data?.user || {};
     await saveTokens('tiktok', token, { id: user.open_id || token.open_id, name: user.username || user.display_name });
+    await set('tiktok', 'granted_scopes', String(token.scope || ''));
     return { connected: true, account_name: user.username || user.display_name };
   }
   async function status(provider, refreshAttempted = false) {
-    const [token, accountId, name, expires, refreshToken, autoPost] = await Promise.all(['access_token_enc','account_id','account_name','expires_at','refresh_token_enc','auto_post_enabled'].map(k => get(provider, k)));
+    const [token, accountId, name, expires, refreshToken, autoPost, grantedScopes] = await Promise.all(['access_token_enc','account_id','account_name','expires_at','refresh_token_enc','auto_post_enabled','granted_scopes'].map(k => get(provider, k)));
     const isExpired = Boolean(expires && new Date(expires).getTime() <= Date.now());
     if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider)) {
       try { await accessToken(provider); return status(provider, true); } catch { /* Keep the expired state visible; reconnect remains available. */ }
     }
     const lastError = await get(provider, 'last_error');
-    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider], auto_post_enabled: autoPost === 'true', last_error: lastError || null };
+    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider], auto_post_enabled: autoPost === 'true', granted_scopes: provider === 'tiktok' ? String(grantedScopes || '').split(/[ ,]+/).filter(Boolean) : [], last_error: lastError || null };
   }
   async function accessToken(provider) {
     const encrypted = await get(provider, 'access_token_enc');
@@ -329,23 +333,39 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     if (provider === 'tiktok') {
       const media = validMedia(mediaUrl);
       if (!media) throw new HttpError(422, 'TikTok publishing requires a public HTTPS image or video URL.');
-      if (consent !== true) throw new HttpError(422, 'Confirm TikTok's Music Usage Confirmation before publishing.');
-      const creator = await creatorInfo();
-      const allowedPrivacy = Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options : [];
-      if (!privacyLevel || !allowedPrivacy.includes(privacyLevel)) throw new HttpError(422, 'Choose one of the privacy options returned by TikTok before publishing.');
+      if (consent !== true) throw new HttpError(422, "Confirm TikTok's Music Usage Confirmation before sending content.");
+      const scopes = String(await get('tiktok', 'granted_scopes') || '').split(/[ ,]+/).filter(Boolean);
+      const directPost = scopes.includes('video.publish');
+      const canUpload = scopes.includes('video.upload');
+      if (!directPost && !canUpload) throw new HttpError(403, 'Reconnect TikTok after granting video.upload, or request video.publish approval for Direct Post.');
       const isPhoto = mediaType === 'photo';
-      const postInfo = isPhoto
-        ? { title: text.slice(0, 90), description: text.slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: false, brand_organic_toggle: false }
-        : { title: text.slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: false, brand_organic_toggle: false, is_aigc: false };
+      if (directPost) {
+        const creator = await creatorInfo();
+        const allowedPrivacy = Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options : [];
+        if (!privacyLevel || !allowedPrivacy.includes(privacyLevel)) throw new HttpError(422, 'Choose one of the privacy options returned by TikTok before publishing.');
+        const postInfo = isPhoto
+          ? { title: text.slice(0, 90), description: text.slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: false, brand_organic_toggle: false }
+          : { title: text.slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: false, brand_organic_toggle: false, is_aigc: false };
+        const endpoint = isPhoto
+          ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
+          : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
+        const payload = isPhoto
+          ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO' }
+          : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
+        const response = await fetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
+        const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok Direct Post initialization failed');
+        return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
+      }
+      const postInfo = isPhoto ? { title: text.slice(0, 90), description: text.slice(0, 4000) } : { title: text.slice(0, 2200) };
       const endpoint = isPhoto
         ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
-        : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
+        : 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/';
       const payload = isPhoto
-        ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO' }
-        : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
+        ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'MEDIA_UPLOAD', media_type: 'PHOTO' }
+        : { source_info: { source: 'PULL_FROM_URL', video_url: media } };
       const response = await fetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-      const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok publish initialization failed');
-      return { id: data.data?.publish_id || null, url: null, pending: true, message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
+      const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok inbox upload initialization failed');
+      return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'inbox', message: 'Content sent to your TikTok inbox. Open the TikTok notification to review, edit and finish publishing.' };
     }
     throw new HttpError(404, 'Unsupported social platform');
   }
