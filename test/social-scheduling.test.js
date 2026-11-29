@@ -36,6 +36,10 @@ test('scheduling requires an approved non-TikTok post and stores its UTC time zo
   const result = await social.update('post-1', { status: 'approved', scheduled_at: scheduledAt, schedule_timezone: 'Africa/Lagos' });
   assert.equal(result.status, 'approved');
   assert.ok(db.state.updates.some(update => update.sql.includes('scheduled_at')));
+  await social.update('post-1', { status: 'approved', scheduled_at: null });
+  const history = await social.history('post-1');
+  assert.ok(history.some(event => event.event_type === 'scheduled'));
+  assert.ok(history.some(event => event.event_type === 'schedule_cancelled'));
 });
 
 test('TikTok cannot be placed in the unattended social scheduler', async () => {
