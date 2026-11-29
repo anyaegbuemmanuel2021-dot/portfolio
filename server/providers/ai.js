@@ -13,7 +13,7 @@ export async function aiAssist({ subject = '', body = '', senderName = '' }) {
   if (config.ai.provider === 'none') return { ...out, engine: 'disabled', suggestedReply: '' };
   if (config.ai.provider === 'openai' && config.ai.baseUrl && config.ai.apiKey) {
     try {
-      const r = await fetch(config.ai.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + config.ai.apiKey }, signal: AbortSignal.timeout(20000),
+      const r = await fetch(config.ai.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + config.ai.apiKey }, signal: AbortSignal.timeout(20000), redirect: 'error',
         body: JSON.stringify({ model: config.ai.model, messages: [{ role: 'system', content: 'You help a freelance web developer triage inbound email. Reply with JSON only: {"category":"quote|project|job|support|spam|general","urgency":"high|normal","isLead":boolean,"summary":"<=160 chars","suggestedReply":"short professional reply"}' }, { role: 'user', content: text.slice(0, 6000) }] }) });
       const j = await r.json(); const parsed = JSON.parse(String(j.choices?.[0]?.message?.content || '').replace(/```json|```/g, '').trim());
       return { ...out, ...parsed, engine: 'llm', requiresApproval: true };
