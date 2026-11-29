@@ -13,7 +13,7 @@ This project has application-level controls, but no website can be described as 
 - **Uploads:** magic-byte inspection, allowed MIME types only, SVG refused, request/file size caps, a 40-megapixel image-dimension ceiling, mandatory verified positive dimensions even when the optional decoder is unavailable, plus decoder pixel limit; animated GIF, WebP and APNG files are bounded to 500 frames and 40 megapixels of cumulative frame area; and DOCX OOXML package validation (central-directory structure, required Word XML parts, entry/path/count/expanded-size/compression-ratio bounds and CRC checks). Random object keys are used and uploaded content is never executed.
 - **Browser protections:** CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, HSTS in production, no-store for admin/API responses, and admin `noindex`. The Node application removes application-controlled `X-Powered-By` and `Server` headers; an upstream hosting proxy may still add its own `Server` header outside application control.
 - **Contact abuse:** honeypot, validation, per-IP throttling and optional Cloudflare Turnstile with server-side Siteverify. The inbound email webhook uses a constant-time shared-secret comparison and a separate shared per-IP throttle. When Turnstile secret is configured, requests without a valid token are rejected. Tokens are checked for expected hostname and action.
-- **Supply chain:** GitHub Actions runs tests, syntax checks and `npm audit --omit=dev --audit-level=high`; Dependabot checks npm dependencies and GitHub Actions monthly.
+- **Supply chain:** GitHub Actions runs tests, syntax checks and a full `npm audit --audit-level=high`; CodeQL performs weekly scheduled JavaScript/TypeScript security analysis; Dependabot checks npm dependencies and GitHub Actions weekly.
 - **Host restriction (optional):** `ENFORCE_SITE_HOST=true` restricts requests to `SITE_URL` and `SITE_HOST_ALLOWLIST`; `/api/health` remains available for platform health checks. Enable only after the custom domain is attached and the platform health-check behavior has been verified.
 
 ## Dbrij Storage credential limitation
@@ -62,10 +62,10 @@ Cloudflare WAF and bot controls only inspect traffic that passes through Cloudfl
 
 Run in the project root:
 
-```cmd
-npm install
+```sh
+npm ci
 npm test
-npm audit --omit=dev --audit-level=high
+npm audit --audit-level=high
 npm run deploy:check
 ```
 
