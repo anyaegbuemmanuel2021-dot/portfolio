@@ -20,7 +20,7 @@ function captionFor(platform, article, url) {
 
 export function socialService(db, { linkedin, oauth } = {}) {
   async function enqueueArticle(articleId) {
-    const article = (await db.query("SELECT id,title,slug,excerpt,content_html,featured_image_url,canonical_url,status FROM articles WHERE id = $1", [articleId])).rows[0];
+    const article = (await db.query("SELECT id,title,slug,excerpt,content_html,COALESCE(featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=articles.id ORDER BY ai.sort_order ASC LIMIT 1)) AS featured_image_url,canonical_url,status FROM articles WHERE id = $1", [articleId])).rows[0];
     if (!article || article.status !== 'published') return [];
     const url = config.siteUrl.replace(/\/+$/, '') + '/articles/' + encodeURIComponent(article.slug);
     const tagRows = (await db.query('SELECT t.name FROM article_tags t JOIN article_tag_assignments x ON x.tag_id=t.id WHERE x.article_id=$1 ORDER BY t.name', [articleId])).rows;
@@ -29,8 +29,8 @@ export function socialService(db, { linkedin, oauth } = {}) {
     for (const platform of outboxPlatforms) {
       const id = randomUUID(), t = now();
       const result = await db.query(
-        'INSERT INTO social_posts (id,article_id,platform,caption,link_url,media_url,media_kind,audio_status,status,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$9) ON CONFLICT (article_id,platform) DO NOTHING',
-        [id, articleId, platform, captionFor(platform, article, url), url, 'video_required', 'needs_licensed_audio', 'draft', t]
+        'INSERT INTO social_posts (id,article_id,platform,caption,link_url,media_url,media_kind,audio_status,status,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) ON CONFLICT (article_id,platform) DO NOTHING',
+        [id, articleId, platform, captionFor(platform, article, url), url, platform === 'tiktok' ? article.featured_image_url : null, platform === 'tiktok' ? 'photo' : 'video_required', 'needs_licensed_audio', 'draft', t]
       );
       if (result.rowCount) created.push({ id, platform });
     }
@@ -150,7 +150,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
       const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
       const safePage = Math.max(Number.parseInt(page, 10) || 1, 1);
       const offset = (safePage - 1) * safeLimit;
-      const sql = 'SELECT s.*,a.title AS article_title,a.slug AS article_slug,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause + ' ORDER BY s.created_at DESC LIMIT ' + safeLimit + ' OFFSET ' + offset;
+      const sql = 'SELECT s.*,a.title AS article_title,a.slug AS article_slug,COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause + ' ORDER BY s.created_at DESC LIMIT ' + safeLimit + ' OFFSET ' + offset;
       const rows = (await db.query(sql, params)).rows;
       return { rows, total, page: safePage, limit: safeLimit, pages: Math.ceil(total / safeLimit) };
     },
@@ -175,6 +175,38 @@ export function socialService(db, { linkedin, oauth } = {}) {
       const result = await db.query(`UPDATE social_posts SET ${keys.map((k,i)=>k+'=$'+(i+1)).join(',')},updated_at=$${keys.length+1} WHERE id=$${keys.length+2} RETURNING id`, [...keys.map(k=>allowed[k]),now(),id]);
       if (!result.rowCount) throw new HttpError(404, 'Social post not found');
       return (await db.query('SELECT * FROM social_posts WHERE id=$1',[id])).rows[0];
+    },
+    async calendar({ from, to } = {}) {
+      const start = new Date(from);
+      const end = new Date(to);
+      if (!from || !to || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+        throw new HttpError(422, 'Provide a valid calendar start and end date.');
+      }
+      const [postRows, articleRows, queuedRows] = await Promise.all([
+        db.query(
+          `SELECT s.id,s.article_id,s.platform,s.status,s.published_url,s.last_error,
+            COALESCE(s.published_at,s.updated_at) AS event_at,
+            a.title AS article_title,a.slug AS article_slug
+           FROM social_posts s JOIN articles a ON a.id=s.article_id
+           WHERE (s.published_at >= $1 AND s.published_at < $2)
+              OR (s.status IN ('failed','publishing') AND s.updated_at >= $1 AND s.updated_at < $2)
+           ORDER BY event_at ASC`,
+          [start.toISOString(), end.toISOString()],
+        ),
+        db.query(
+          "SELECT id,title,slug,excerpt,publish_at FROM articles WHERE status = 'scheduled' AND publish_at >= $1 AND publish_at < $2 ORDER BY publish_at ASC",
+          [start.toISOString(), end.toISOString()],
+        ),
+        db.query("SELECT COUNT(*) AS count FROM social_posts WHERE status IN ('draft','approved')"),
+      ]);
+      const events = [
+        ...postRows.rows.map(row => ({ ...row, type: 'post' })),
+        ...articleRows.rows.map(row => ({
+          id: row.id, article_id: row.id, type: 'article', platform: 'article', status: 'scheduled',
+          event_at: row.publish_at, article_title: row.title, article_slug: row.slug, excerpt: row.excerpt,
+        })),
+      ].sort((a, b) => new Date(a.event_at).getTime() - new Date(b.event_at).getTime());
+      return { events, unscheduled_count: Number(queuedRows.rows[0]?.count || 0) };
     },
     async summary() {
       const rows = (await db.query('SELECT platform,status,COUNT(*) AS count FROM social_posts GROUP BY platform,status ORDER BY platform,status')).rows;
