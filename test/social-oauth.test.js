@@ -284,3 +284,96 @@ test('OAuth auto-post can be enabled and paused only for an authorized Facebook,
     }
   }
 });
+
+
+test('TikTok OAuth requests the available inbox-upload scope by default and direct-post only when enabled', async () => {
+  const keys = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET', 'TIKTOK_DIRECT_POST_ENABLED'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.TIKTOK_CLIENT_KEY = 'tiktok-test-client';
+  process.env.TIKTOK_CLIENT_SECRET = 'tiktok-test-secret';
+  delete process.env.TIKTOK_DIRECT_POST_ENABLED;
+  try {
+    const oauth = socialOAuthService(memoryDb());
+    const uploadUrl = new URL(await oauth.start('tiktok'));
+    assert.equal(uploadUrl.searchParams.get('scope'), 'user.info.basic,video.upload');
+    process.env.TIKTOK_DIRECT_POST_ENABLED = 'true';
+    const directUrl = new URL(await oauth.start('tiktok'));
+    assert.equal(directUrl.searchParams.get('scope'), 'user.info.basic,video.publish,video.upload');
+  } finally {
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test('TikTok video.upload sends a creator-confirmed video to the TikTok inbox', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-upload-test-secret-2026' });
+  db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
+  db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+  db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.upload');
+  const oldFetch = globalThis.fetch;
+  let calledUrl, requestBody;
+  globalThis.fetch = async (input, init = {}) => {
+    calledUrl = new URL(input);
+    requestBody = JSON.parse(init.body);
+    return { ok: true, status: 200, json: async () => ({ data: { publish_id: 'inbox-video-123' }, error: { code: 'ok' } }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    const result = await oauth.publish('tiktok', { caption: 'A portfolio update', mediaUrl: 'https://media.example.com/post.mp4', mediaType: 'video', consent: true });
+    assert.equal(calledUrl.pathname, '/v2/post/publish/inbox/video/init/');
+    assert.equal(requestBody.source_info.source, 'PULL_FROM_URL');
+    assert.equal(requestBody.source_info.video_url, 'https://media.example.com/post.mp4');
+    assert.equal(result.mode, 'inbox');
+    assert.equal(result.id, 'inbox-video-123');
+    await assert.rejects(() => oauth.publish('tiktok', { caption: 'No consent', mediaUrl: 'https://media.example.com/post.mp4', mediaType: 'video' }), /Music Usage Confirmation/);
+  } finally { globalThis.fetch = oldFetch; }
+});
+
+test('TikTok video.upload supports sending a photo carousel item to the TikTok inbox', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-photo-test-secret-2026' });
+  db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
+  db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+  db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.upload');
+  const oldFetch = globalThis.fetch;
+  let calledUrl, requestBody;
+  globalThis.fetch = async (input, init = {}) => {
+    calledUrl = new URL(input);
+    requestBody = JSON.parse(init.body);
+    return { ok: true, status: 200, json: async () => ({ data: { publish_id: 'inbox-photo-123' }, error: { code: 'ok' } }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    const result = await oauth.publish('tiktok', { caption: 'A portfolio photo', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', consent: true });
+    assert.equal(calledUrl.pathname, '/v2/post/publish/content/init/');
+    assert.equal(requestBody.post_mode, 'MEDIA_UPLOAD');
+    assert.equal(requestBody.media_type, 'PHOTO');
+    assert.deepEqual(requestBody.source_info.photo_images, ['https://media.example.com/cover.jpg']);
+    assert.equal(result.mode, 'inbox');
+  } finally { globalThis.fetch = oldFetch; }
+});
+
+test('TikTok Direct Post validates creator privacy and sends a photo only after consent', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-direct-test-secret-2026' });
+  db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
+  db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+  db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.publish video.upload');
+  const oldFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input); calls.push({ url, body: init.body ? JSON.parse(init.body) : null });
+    if (url.pathname.endsWith('/creator_info/query/')) return { ok: true, status: 200, json: async () => ({ data: { privacy_level_options: ['SELF_ONLY'], comment_disabled: false } }) };
+    return { ok: true, status: 200, json: async () => ({ data: { publish_id: 'direct-photo-123' }, error: { code: 'ok' } }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    const result = await oauth.publish('tiktok', { caption: 'Direct photo', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', privacyLevel: 'SELF_ONLY', consent: true });
+    assert.equal(calls[1].url.pathname, '/v2/post/publish/content/init/');
+    assert.equal(calls[1].body.post_mode, 'DIRECT_POST');
+    assert.equal(calls[1].body.post_info.privacy_level, 'SELF_ONLY');
+    assert.equal(result.mode, 'direct');
+  } finally { globalThis.fetch = oldFetch; }
+});
