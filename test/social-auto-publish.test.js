@@ -9,6 +9,7 @@ function publishingDb() {
     if (sql.startsWith('SELECT id,title,slug,excerpt,content_html,COALESCE(featured_image_url')) return { rows:[article] };
     if (sql.startsWith('SELECT t.name FROM article_tags')) return { rows:[] };
     if (sql.startsWith('INSERT INTO social_posts')) { const [,articleId,platform,caption,linkUrl,mediaUrl,mediaKind]=params; if(posts.has(platform)) return {rowCount:0,rows:[]}; posts.set(platform,{id:platform+'-post',article_id:articleId,platform,caption,link_url:linkUrl,media_url:mediaUrl,media_kind:mediaKind,status:'draft'}); return {rowCount:1,rows:[]}; }
+    if (sql.startsWith('INSERT INTO social_post_events')) return {rowCount:1,rows:[]};
     if (sql.startsWith('SELECT s.id,s.caption,s.status,s.scheduled_at,s.link_url,s.media_url,a.featured_image_url')) { const post=posts.get(params[1]); return {rows:post?[{...post,featured_image_url:article.featured_image_url}]:[]}; }
     if (sql.startsWith("UPDATE social_posts SET status='publishing'")) { const post=[...posts.values()].find(item=>item.id===params[1]); if(!post||!['draft','failed'].includes(post.status)) return {rowCount:0,rows:[]}; post.status='publishing'; return {rowCount:1,rows:[{id:post.id}]}; }
     if (sql.startsWith("UPDATE social_posts SET status='published'")) { const post=[...posts.values()].find(item=>item.id===params[3]); if(post){post.status='published';post.published_url=params[1];} return {rowCount:post?1:0,rows:[]}; }
