@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.AUTH_SECRET = 'test-secret-test-secret-test-secret-123';
-const { buildLinkedInPost, encryptLinkedInToken, decryptLinkedInToken, linkedinService, resolveLinkedInThumbnailUrl, validateLinkedInUploadUrl } = await import('../server/services/linkedin.js');
+const { buildLinkedInPost, encryptLinkedInToken, decryptLinkedInToken, linkedinService, resolveLinkedInThumbnailUrl, validateLinkedInUploadUrl, readLimitedBody } = await import('../server/services/linkedin.js');
 
 test('LinkedIn post payload publishes as the authenticated personal member', () => {
   const payload = buildLinkedInPost('urn:li:person:abc123', 'New article\n\nRead more: https://example.com/article', { source: 'https://example.com/article', title: 'New article', description: 'An article summary' });
@@ -124,4 +124,12 @@ test('LinkedIn thumbnail upload URLs are restricted to HTTPS LinkedIn-controlled
     'https://www.linkedin.com:8443/upload',
     'not a URL',
   ]) assert.throws(() => validateLinkedInUploadUrl(value), /untrusted|invalid/i);
+});
+
+
+test('LinkedIn thumbnail response bodies are streamed with a hard byte limit', async () => {
+  const response = new Response(new Uint8Array([1, 2, 3, 4, 5]));
+  await assert.rejects(() => readLimitedBody(response, 4), /8 MB limit/);
+  const accepted = await readLimitedBody(new Response(new Uint8Array([1, 2, 3])), 4);
+  assert.deepEqual([...accepted], [1, 2, 3]);
 });
