@@ -390,7 +390,11 @@ export function socialPostsView(view = 'overview') {
               event.scheduled_at ? 'Scheduled: ' + fmtDate(event.scheduled_at) : '',
               event.published_at ? 'Published: ' + fmtDate(event.published_at) : '',
               details.error || details.message || '',
+              details.provider_post_id ? 'Provider reference: ' + details.provider_post_id : '',
+              details.provider_status ? 'Provider status: ' + details.provider_status : '',
               details.published_url ? 'Post URL: ' + details.published_url : '',
+              details.warning ? 'Provider note: ' + details.warning : '',
+              details.timezone ? 'Time zone: ' + details.timezone : '',
               details.previous_scheduled_at ? 'Previous schedule: ' + fmtDate(details.previous_scheduled_at) : '',
             ].filter(Boolean);
             return h('article', { class: 'social-history-event' },
