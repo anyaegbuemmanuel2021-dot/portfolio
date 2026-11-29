@@ -9,6 +9,31 @@ export function replaceChildren(parent, children) { parent.replaceChildren(...(A
 export function navigationLinkAttributes(key, activeRoute) {
   return { class: 'nav nav-link', href: '#/' + key, 'aria-current': key === activeRoute ? 'page' : undefined };
 }
+export function dashboardWarnings(overview) {
+  const health = overview?.health || {};
+  const warnings = [];
+  if (!overview?.email?.real_delivery) warnings.push({
+    id: 'email-delivery',
+    message: 'Email provider is “log”: emails are recorded but NOT delivered.',
+    href: '#/email/logs',
+  });
+  if (!health.https_cookie_secure) warnings.push({
+    id: 'secure-cookie',
+    message: 'Development mode: cookies are not Secure. Set NODE_ENV=production behind HTTPS.',
+    href: '#/system/security',
+  });
+  if (health.migrations_pending) warnings.push({
+    id: 'pending-migrations',
+    message: health.migrations_pending + ' database migration(s) pending.',
+    href: '#/system/backups',
+  });
+  if (!overview?.backup) warnings.push({
+    id: 'missing-backup',
+    message: 'No backup has been taken yet. Download one in Security & system → Backups.',
+    href: '#/system/backups',
+  });
+  return warnings;
+}
 export const $ = (s, r = document) => r.querySelector(s);
 export const fmtDate = d => d ? new Date(d).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 export const bytes = n => n == null ? 'n/a' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
