@@ -283,7 +283,7 @@ export function socialPostsView(view = 'overview') {
       h('div', { class: 'social-metrics' },
         metric(totals.published, 'Published', 'Successfully sent', 'success'),
         metric(totals.draft, 'Drafts', 'Waiting for review', 'neutral'),
-        metric(totals.approved, 'Ready to publish', 'Approved posts', 'accent'),
+        metric(totals.approved, 'Approved · not sent', 'Approval does not publish a post', 'accent'),
         metric(totals.failed, 'Failed', 'Needs attention', 'danger'))
     );
 
@@ -622,7 +622,7 @@ export function socialPostsView(view = 'overview') {
     h('a', { class: 'btn', href: '#/social/calendar', 'aria-current': String(view === 'calendar') }, 'Calendar'));
   const header = h('header', { class: 'social-page-header' },
     h('div', {}, h('p', { class: 'social-eyebrow' }, 'CONTENT DISTRIBUTION'), h('h1', {}, view === 'posts' ? 'Social posts' : view === 'calendar' ? 'Publishing calendar' : 'Social overview'),
-      h('p', { class: 'muted' }, view === 'posts' ? 'Find, review and manage every social post across your connected platforms.' : view === 'calendar' ? 'See scheduled article releases and real publishing activity across your channels.' : 'Manage connected accounts, account health and publishing activity.')),
+      h('p', { class: 'muted' }, view === 'posts' ? 'Approve posts individually or publish all saved drafts for connected channels in one action. Approval alone does not send a post.' : view === 'calendar' ? 'See scheduled article releases and real publishing activity across your channels.' : 'Manage connected accounts, account health and publishing activity.')),
     view === 'calendar' ? null : h('button', { class: 'btn primary', onclick: async e => { const button = e.currentTarget; button.disabled = true; button.textContent = 'Syncing…'; try { const r = await api('POST', '/social/sync'); toast(r.data.created + ' new social drafts created', 'ok'); await load(); } catch (error) { toast(error.message, 'bad'); } finally { button.disabled = false; button.textContent = 'Sync published articles'; } } }, 'Sync published articles'));
   if (view === 'posts') root.append(header, socialTabs,
     h('section', { class: 'social-queue-section' },
