@@ -141,7 +141,10 @@ export function socialService(db, { linkedin, oauth } = {}) {
         where.push("s.status='approved' AND s.scheduled_at IS NOT NULL");
       } else if (status) {
         if (!['draft', 'approved', 'publishing', 'published', 'failed', 'paused'].includes(status)) throw new HttpError(422, 'Unsupported social post status');
-        params.push(status); where.push('s.status=      if (platform) { if (!platforms.includes(platform)) throw new HttpError(422, 'Unsupported social platform'); params.push(platform); where.push('s.platform=$' + params.length); }
+        params.push(status);
+        where.push('s.status=$' + params.length);
+      }
+      if (platform) { if (!platforms.includes(platform)) throw new HttpError(422, 'Unsupported social platform'); params.push(platform); where.push('s.platform=$' + params.length); }
       if (q) { params.push('%' + String(q).trim().slice(0, 200).toLowerCase() + '%'); where.push('(LOWER(s.caption) LIKE $' + params.length + ' OR LOWER(a.title) LIKE $' + params.length + ')'); }
       if (from) { params.push(from); where.push('DATE(s.created_at) >= DATE($' + params.length + ')'); }
       if (to) { params.push(to); where.push('DATE(s.created_at) <= DATE($' + params.length + ')'); }
