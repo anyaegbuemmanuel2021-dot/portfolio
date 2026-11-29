@@ -135,12 +135,24 @@ export function socialService(db, { linkedin, oauth } = {}) {
       for (const row of rows) count += (await enqueueArticle(row.id)).length;
       return count;
     },
-    async list({ status, platform, limit = 50 } = {}) {
+    async list({ status, platform, q, from, to, page = 1, limit = 50 } = {}) {
       const where = [], params = [];
-      if (status) { params.push(status); where.push('s.status=$' + params.length); }
+      if (status) {
+        if (!['draft', 'approved', 'publishing', 'published', 'failed', 'paused'].includes(status)) throw new HttpError(422, 'Unsupported social post status');
+        params.push(status); where.push('s.status=$' + params.length);
+      }
       if (platform) { if (!platforms.includes(platform)) throw new HttpError(422, 'Unsupported social platform'); params.push(platform); where.push('s.platform=$' + params.length); }
-      params.push(Math.min(Math.max(Number(limit) || 50, 1), 100));
-      return (await db.query(`SELECT s.*,a.title AS article_title,a.slug AS article_slug,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id ${where.length ? 'WHERE '+where.join(' AND ') : ''} ORDER BY s.created_at DESC LIMIT $${params.length}`, params)).rows;
+      if (q) { params.push('%' + String(q).trim().slice(0, 200).toLowerCase() + '%'); where.push('(LOWER(s.caption) LIKE $' + params.length + ' OR LOWER(a.title) LIKE $' + params.length + ')'); }
+      if (from) { params.push(from); where.push('DATE(s.created_at) >= DATE($' + params.length + ')'); }
+      if (to) { params.push(to); where.push('DATE(s.created_at) <= DATE($' + params.length + ')'); }
+      const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+      const total = Number((await db.query('SELECT COUNT(*) AS count FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause, params)).rows[0]?.count || 0);
+      const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+      const safePage = Math.max(Number.parseInt(page, 10) || 1, 1);
+      const offset = (safePage - 1) * safeLimit;
+      const sql = 'SELECT s.*,a.title AS article_title,a.slug AS article_slug,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id' + clause + ' ORDER BY s.created_at DESC LIMIT ' + safeLimit + ' OFFSET ' + offset;
+      const rows = (await db.query(sql, params)).rows;
+      return { rows, total, page: safePage, limit: safeLimit, pages: Math.ceil(total / safeLimit) };
     },
     async update(id, input) {
       const allowed = {};

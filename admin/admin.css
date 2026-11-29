@@ -154,3 +154,17 @@ td.actions{white-space:nowrap}
   .social-channel-actions .btn,.social-queue-actions .btn{flex:1 1 auto}
 }
 @media(prefers-reduced-motion:reduce){.social-publishing *{scroll-behavior:auto}}
+
+/* Search and filtering controls for content workspaces */
+.article-filters{display:grid;gap:.8rem}
+.article-filters .row{align-items:end}
+.article-filters label{flex:1 1 150px;margin:0}
+.article-filters input,.article-filters select{min-width:150px}
+.social-workspace-tabs{margin:.2rem 0 .8rem}
+.social-workspace-tabs .btn[aria-current=true]{background:var(--gold);color:#111;border-color:var(--gold)}
+.social-status-tabs{flex-wrap:wrap;overflow:visible;margin:.25rem 0}
+.social-status-tabs .btn[aria-pressed=true]{background:var(--gold);color:#111;border-color:var(--gold)}
+.social-post-filters{align-items:end}
+.social-post-filters>*{flex:1 1 170px;min-width:0}
+.social-pagination{padding:.35rem 0}
+@media(max-width:600px){.social-post-filters>*{flex-basis:100%}.article-filters .row>*{flex:1 1 100%}}
