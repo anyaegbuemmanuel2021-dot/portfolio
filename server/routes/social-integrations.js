@@ -3,6 +3,12 @@ import { HttpError } from '../lib/validate.js';
 const redirect = location => ({ __raw: true, status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Content-Length': '0' }, body: '' });
 const providers = ['facebook', 'instagram', 'x', 'tiktok'];
 
+export function explainOAuthCallbackError(provider, message) {
+  const raw = String(message || 'Provider authorization failed').replace(/[\\u0000-\\u001f]/g, ' ').slice(0, 700);
+  if (provider !== 'instagram' || !/permissions? error/i.test(raw)) return raw;
+  return 'Meta rejected the Instagram permissions during authorization. In Meta for Developers, open Facebook Login for Business → Configurations and edit the Instagram-only configuration whose ID is stored as META_INSTAGRAM_LOGIN_CONFIG_ID. Confirm it uses a System-user access token, includes your Instagram Professional account as an asset, and grants instagram_basic, instagram_content_publish and business_management. Save the configuration and reconnect. If the account connecting is not an app admin, developer or tester, check that the required permissions have Advanced Access and the app is Live. A Facebook Page is not required for this Instagram Unified Login flow. Meta returned: ' + raw;
+}
+
 export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
   for (const provider of providers) {
     app.get('/api/integrations/' + provider + '/connect', { auth: 'articles' }, async () => redirect(await oauth.start(provider)));
@@ -14,7 +20,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
         );
       };
       if (ctx.query.error) {
-        const message = String(ctx.query.error_description || ctx.query.error).replace(/[\u0000-\u001f]/g, ' ').slice(0, 700);
+        const message = explainOAuthCallbackError(provider, ctx.query.error_description || ctx.query.error);
         await saveOAuthError(message);
         console.error(provider + ' OAuth denied:', message);
         return redirect('/admin/#/social');
