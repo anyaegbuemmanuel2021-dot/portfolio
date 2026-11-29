@@ -232,7 +232,7 @@ export function socialPostsView(view = 'overview') {
   const postParams = new URLSearchParams(location.hash.split('?')[1] || '');
   const filters = { status: postParams.get('status') || '', platform: postParams.get('platform') || '', q: postParams.get('q') || '', from: postParams.get('from') || '', to: postParams.get('to') || '', page: Number(postParams.get('page') || 1) };
   const statusTabs = h('div', { class: 'tabs social-status-tabs', role: 'tablist', 'aria-label': 'Filter social posts by status' });
-  const statusDefinitions = [['','All'],['draft','Draft'],['approved','Approved'],['publishing','Publishing'],['published','Published'],['failed','Failed'],['paused','Paused']];
+  const statusDefinitions = [['','All'],['draft','Draft'],['approved','Approved'],['scheduled','Scheduled'],['publishing','Publishing'],['published','Published'],['failed','Failed'],['paused','Paused']];
   statusTabs.replaceChildren(...statusDefinitions.map(([value, label]) => h('button', {
     class: 'btn sm', 'aria-pressed': String(filters.status === value),
     onclick: () => { filters.status = value; filters.page = 1; load(); },
@@ -262,11 +262,11 @@ export function socialPostsView(view = 'overview') {
       catch (error) { tiktokCreatorError = error.message || 'Could not load TikTok creator settings'; }
     }
 
-    const totals = Object.fromEntries(['published', 'draft', 'approved', 'publishing', 'failed', 'paused'].map(k => [k,
+    const totals = Object.fromEntries(['published', 'draft', 'approved', 'scheduled', 'publishing', 'failed', 'paused'].map(k => [k,
       (data.rows || []).filter(x => x.status === k).reduce((n, x) => n + Number(x.count || 0), 0)
     ]));
     const allPosts = (data.rows || []).reduce((n, x) => n + Number(x.count || 0), 0);
-    statusTabs.replaceChildren(...[['','All',allPosts],['draft','Draft',totals.draft],['approved','Approved',totals.approved],['publishing','Publishing',totals.publishing],['published','Published',totals.published],['failed','Failed',totals.failed],['paused','Paused',totals.paused]].map(([value,label,count]) => h('button', { class: 'btn sm', 'aria-pressed': String(filters.status === value), onclick: () => { filters.status = value; filters.page = 1; load(); } }, label + ' · ' + count)));
+    statusTabs.replaceChildren(...[['','All',allPosts],['draft','Draft',totals.draft],['approved','Approved',totals.approved],['scheduled','Scheduled',totals.scheduled],['publishing','Publishing',totals.publishing],['published','Published',totals.published],['failed','Failed',totals.failed],['paused','Paused',totals.paused]].map(([value,label,count]) => h('button', { class: 'btn sm', 'aria-pressed': String(filters.status === value), onclick: () => { filters.status = value; filters.page = 1; load(); } }, label + ' · ' + count)));
     const meta = p.meta || {};
     pagination.replaceChildren(h('span', { class: 'help' }, meta.total ? `Showing page ${meta.page} of ${meta.pages} · ${meta.total} posts` : 'No matching posts'),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: !meta.page || meta.page <= 1, onclick: () => { filters.page -= 1; load(); } }, 'Previous'),
