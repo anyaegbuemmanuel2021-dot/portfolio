@@ -169,11 +169,28 @@ async function tryFileWithinRoot(root, candidate) {
     return s.isFile() ? fileReal : null;
   } catch { return null; }
 }
+export function legacyLocalMediaRedirect(pathname) {
+  if (typeof pathname !== 'string' || !pathname.startsWith('/media/')) return null;
+  const key = pathname.slice('/media/'.length);
+  if (!key) return null;
+  return '/api/media/file?key=' + encodeURIComponent(key);
+}
+
 async function serveStatic(ctx) {
   const { req, res, url } = ctx; if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError(405, 'Method not allowed');
   let p = decodeURIComponent(url.pathname); if (p.includes('\0')) throw new HttpError(400, 'Bad path');
   if (/(^|\/)(_[^/]*|README[^/]*|HOW_TO[^/]*)$/i.test(p) || /\.(md|map)$/i.test(p)) throw new HttpError(404, 'Not found'); // never serve dev docs or hosting-platform config files
   const isAdmin = p === '/admin' || p.startsWith('/admin/');
+  // Legacy local media paths must use the database-backed media endpoint.
+  // That endpoint checks the registered MIME type and requires media permission
+  // for private documents; serving the storage directory directly bypasses it.
+  if (!isAdmin && config.storage.provider === 'local' && p.startsWith('/media/')) {
+    const location = legacyLocalMediaRedirect(p);
+    if (!location) throw new HttpError(404, 'Not found');
+    securityHeaders(res);
+    res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
   const legacyHtml = /\/index\.html$/i.test(p) || /^\/(?:about|projects|services|contact|articles|resume)\.html$/i.test(p);
   if (!isAdmin && legacyHtml && req.method === 'GET') {
     let canonical = p.replace(/\/index\.html$/i, '').replace(/\.html$/i, '');
@@ -189,7 +206,6 @@ async function serveStatic(ctx) {
   }
   let root = config.staticDirs.public, rel = p;
   if (isAdmin) { root = config.staticDirs.admin; rel = p.replace(/^\/admin/, '') || '/'; }
-  else if (p.startsWith('/media/') && config.storage.provider === 'local') { root = join(process.cwd(), config.storage.localDir); rel = p.slice(6); }
   else if (/^\/articles\/[^/]+\/?$/.test(p)) rel = '/article.html';
   else if (p === '/articles' || p === '/articles/') rel = '/articles.html';
   else if (p === '/sitemap.xml' || p === '/robots.txt' || p === '/ads.txt' || p === '/feed.xml') { const { dynamicText } = await import('../routes/seo.js'); const t = await dynamicText(p); if (t) { securityHeaders(res); res.writeHead(200, { 'Content-Type': mimeFor(p), 'Cache-Control': 'public, max-age=300' }); return res.end(t); } }
