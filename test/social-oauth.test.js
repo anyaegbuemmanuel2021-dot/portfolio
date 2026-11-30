@@ -593,7 +593,7 @@ test('TikTok unaudited Direct Post rejection explains the separate audit and cli
   } finally { globalThis.fetch = oldFetch; }
 });
 
-test('TikTok refuses to reuse an old authorization when the configured app client key cannot be verified', async () => {
+test('TikTok requires reconnection when the stored app client key differs from the configured key', async () => {
   const keys = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
   const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   process.env.TIKTOK_CLIENT_KEY = 'audited-client-key';
@@ -618,5 +618,23 @@ test('TikTok refuses to reuse an old authorization when the configured app clien
     for (const [key, value] of Object.entries(old)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
+  }
+});
+
+test('TikTok legacy authorizations without app-key metadata remain connected until verified', async () => {
+  const old = process.env.TIKTOK_CLIENT_KEY;
+  process.env.TIKTOK_CLIENT_KEY = 'current-audited-client-key';
+  try {
+    const db = memoryDb();
+    const security = oauthSecurity(db, { secret: 'portfolio-tiktok-legacy-client-binding-test-secret-2026' });
+    db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('legacy-token'));
+    db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+    db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+    const oauth = socialOAuthService(db, { security });
+    const state = await oauth.status('tiktok');
+    assert.equal(state.connected, true);
+    assert.equal(state.reconnect_required, false);
+  } finally {
+    if (old === undefined) delete process.env.TIKTOK_CLIENT_KEY; else process.env.TIKTOK_CLIENT_KEY = old;
   }
 });
