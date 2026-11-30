@@ -471,12 +471,41 @@ export function socialPostsView(view = 'overview') {
       const allowComments = h('input', { type: 'checkbox', 'aria-label': 'Allow comments' });
       const allowDuet = h('input', { type: 'checkbox', 'aria-label': 'Allow Duet' });
       const allowStitch = h('input', { type: 'checkbox', 'aria-label': 'Allow Stitch' });
-      const consent = h('input', { type: 'checkbox', 'aria-label': 'Confirm permission to share this article media and text with TikTok' });
+      const allowCommentsLabel = h('label', { class: 'social-check' }, allowComments, ' Allow comments');
+      const allowDuetLabel = h('label', { class: 'social-check' }, allowDuet, ' Allow Duet');
+      const allowStitchLabel = h('label', { class: 'social-check' }, allowStitch, ' Allow Stitch');
+      const commercialDisclosure = h('input', { type: 'checkbox', 'aria-label': 'Disclose commercial content' });
+      const brandOrganic = h('input', { type: 'checkbox', 'aria-label': 'This promotes my own brand' });
+      const brandContent = h('input', { type: 'checkbox', 'aria-label': 'This is branded content for another business' });
+      const commercialFields = h('div', { class: 'social-tiktok-commercial-fields', hidden: true },
+        h('label', { class: 'social-check' }, brandOrganic, ' Your brand'),
+        h('label', { class: 'social-check' }, brandContent, ' Branded content'));
+      const commercialDisclosureLabel = h('label', { class: 'social-check' }, commercialDisclosure, ' This content promotes a brand, product or service');
+      const isAigc = h('input', { type: 'checkbox', 'aria-label': 'This content is AI-generated' });
+      const photoTitle = h('input', { type: 'text', maxLength: 90, 'aria-label': 'TikTok photo title', placeholder: 'Add a short photo title' });
+      photoTitle.value = post.article_excerpt || post.article_title || '';
+      const photoTitleField = h('div', {}, h('label', {}, 'Photo title (up to 90 characters)'), photoTitle);
+      const consent = h('input', { type: 'checkbox', 'aria-label': 'Agree to TikTok posting terms' });
+      const consentDeclaration = h('span', {}, "By posting, you agree to TikTok's Music Usage Confirmation.");
+      const consentLabel = h('label', { class: 'social-check' }, consent, ' ', consentDeclaration);
       const syncTikTokControls = () => {
         allowComments.disabled = Boolean(tiktokCreator?.comment_disabled);
         allowDuet.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.duet_disabled);
         allowStitch.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.stitch_disabled);
+        allowDuetLabel.hidden = mediaType.value !== 'video';
+        allowStitchLabel.hidden = mediaType.value !== 'video';
+        photoTitleField.hidden = mediaType.value !== 'photo';
+        commercialFields.hidden = !commercialDisclosure.checked;
+        consentDeclaration.textContent = brandContent.checked
+          ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation."
+          : "By posting, you agree to TikTok's Music Usage Confirmation.";
       };
+      commercialDisclosure.addEventListener('change', () => {
+        if (!commercialDisclosure.checked) { brandOrganic.checked = false; brandContent.checked = false; }
+        syncTikTokControls();
+      });
+      brandOrganic.addEventListener('change', syncTikTokControls);
+      brandContent.addEventListener('change', syncTikTokControls);
       mediaType.addEventListener('change', () => { syncTikTokControls(); syncMediaPreview(); });
       syncTikTokControls();
       const save = async next => {
@@ -492,10 +521,12 @@ export function socialPostsView(view = 'overview') {
         if (tiktokDirectPost && !tiktokCreator?.privacy_level_options?.includes(privacy.value)) return toast('Choose a privacy setting returned by TikTok.', 'bad');
         if (!tiktokDirectPost && !tiktokCanUpload) return toast('TikTok authorization is missing video.upload or video.publish. Reconnect after enabling a Content Posting API scope.', 'bad');
         if (!media.value || !/^https:\/\//i.test(media.value)) return toast('Add a public HTTPS image or video URL.', 'bad');
-        if (!consent.checked) return toast('Confirm that you have permission to share this media and article text with TikTok.', 'bad');
+        if (!consent.checked) return toast('Confirm TikTok’s posting declaration before continuing.', 'bad');
+        if (tiktokDirectPost && commercialDisclosure.checked && !brandOrganic.checked && !brandContent.checked) return toast('Choose whether this promotes Your brand or Branded content.', 'bad');
+        if (mediaType.value === 'photo' && !photoTitle.value.trim()) return toast('Add a title for this TikTok photo post.', 'bad');
         try {
           await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, media_url: media.value, status: 'approved' });
-          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value } : {}), media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, consent: true });
+          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value, title: photoTitle.value.trim(), description: caption.value, brand_content: commercialDisclosure.checked && brandContent.checked, brand_organic: commercialDisclosure.checked && brandOrganic.checked } : {}), media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, is_aigc: isAigc.checked, consent: true });
           toast(result.data.mode === 'inbox' ? 'Sent to TikTok inbox. Open the notification to finish publishing.' : result.data.pending ? 'TikTok accepted the post. Processing has started.' : 'TikTok post submitted.', 'ok');
           await load();
         } catch (e) { toast(e.message || 'TikTok publishing failed', 'bad'); await load(); }
@@ -519,14 +550,14 @@ export function socialPostsView(view = 'overview') {
           h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
           mediaType.value === 'photo' ? h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview) : null,
+          photoTitleField,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
-          h('p', { class: 'help' }, 'For PULL_FROM_URL, verify your media domain in TikTok Developer → URL properties. Article featured image is prefilled when available.'),
-          tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy) : null,
-          h('label', { class: 'social-check' }, allowComments, ' Allow comments'),
-          h('label', { class: 'social-check' }, allowDuet, ' Allow Duet (video only)'),
-          h('label', { class: 'social-check' }, allowStitch, ' Allow Stitch (video only)'),
-          h('label', { class: 'social-check' }, consent, ' I have permission to share this image or video and its article text with TikTok.'),
-          h('p', { class: 'help' }, 'Article photo posts use the featured image, the article excerpt as the title, and the article caption and link as the description. ' + (tiktokDirectPost ? 'Review the preview, privacy and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.'))) : null,
+          h('p', { class: 'help' }, 'For PULL_FROM_URL, verify the exact media domain or URL prefix in TikTok Developer → URL properties. TikTok does not follow redirects when fetching media.'),
+          tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy, commercialDisclosureLabel, commercialFields) : null,
+          allowCommentsLabel, allowDuetLabel, allowStitchLabel,
+          h('label', { class: 'social-check' }, isAigc, ' This content is AI-generated'),
+          consentLabel,
+          h('p', { class: 'help' }, 'Article photo posts use the featured image, your editable photo title, and the article caption and link as the description. ' + (tiktokDirectPost ? 'Review the preview, privacy, commercial disclosure and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.'))) : null,
         post.platform === 'instagram' ? h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')) : null,
         h('p', { class: 'social-article-link' }, 'Article link: ', h('a', { href: post.link_url, target: '_blank', rel: 'noopener noreferrer' }, post.link_url)),
         post.last_error ? h('details', { class: 'social-error-details' }, h('summary', {}, 'View publishing error'), h('p', { class: 'err' }, post.last_error)) : null,
