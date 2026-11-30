@@ -482,6 +482,7 @@ export function socialPostsView(view = 'overview') {
         h('label', { class: 'social-check' }, brandContent, ' Branded content'));
       const commercialDisclosureLabel = h('label', { class: 'social-check' }, commercialDisclosure, ' This content promotes a brand, product or service');
       const isAigc = h('input', { type: 'checkbox', 'aria-label': 'This content is AI-generated' });
+      const isAigcLabel = h('label', { class: 'social-check' }, isAigc, ' This content is AI-generated');
       const photoTitle = h('input', { type: 'text', maxLength: 90, 'aria-label': 'TikTok photo title', placeholder: 'Add a short photo title' });
       photoTitle.value = post.article_excerpt || post.article_title || '';
       const photoTitleField = h('div', {}, h('label', {}, 'Photo title (up to 90 characters)'), photoTitle);
@@ -494,6 +495,7 @@ export function socialPostsView(view = 'overview') {
         allowStitch.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.stitch_disabled);
         allowDuetLabel.hidden = mediaType.value !== 'video';
         allowStitchLabel.hidden = mediaType.value !== 'video';
+        isAigcLabel.hidden = mediaType.value === 'video' && !tiktokDirectPost;
         photoTitleField.hidden = mediaType.value !== 'photo';
         commercialFields.hidden = !commercialDisclosure.checked;
         consentDeclaration.textContent = brandContent.checked
@@ -555,7 +557,7 @@ export function socialPostsView(view = 'overview') {
           h('p', { class: 'help' }, 'For PULL_FROM_URL, verify the exact media domain or URL prefix in TikTok Developer → URL properties. TikTok does not follow redirects when fetching media.'),
           tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy, commercialDisclosureLabel, commercialFields) : null,
           allowCommentsLabel, allowDuetLabel, allowStitchLabel,
-          h('label', { class: 'social-check' }, isAigc, ' This content is AI-generated'),
+          isAigcLabel,
           consentLabel,
           h('p', { class: 'help' }, 'Article photo posts use the featured image, your editable photo title, and the article caption and link as the description. ' + (tiktokDirectPost ? 'Review the preview, privacy, commercial disclosure and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.'))) : null,
         post.platform === 'instagram' ? h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')) : null,
