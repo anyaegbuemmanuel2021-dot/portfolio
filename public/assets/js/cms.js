@@ -246,7 +246,7 @@
       if (!pageTitle || pageTitle.indexOf('Anyaegbu Emmanuel') >= 0) document.title = safeCopy(settings.site_title);
     }
     if (settings.seo_default_description) {
-      $$$('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', safeCopy(settings.seo_default_description)); });
+      $$('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', safeCopy(settings.seo_default_description)); });
     }
     if (settings.canonical_base) {
       var canonicalBase = normalizeHttpUrl(settings.canonical_base);
