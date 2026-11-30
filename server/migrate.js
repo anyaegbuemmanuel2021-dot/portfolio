@@ -9,7 +9,17 @@ export async function migrationStatus(db) {
   await db.exec('CREATE TABLE IF NOT EXISTS migration_history (id UUID PRIMARY KEY, version TEXT NOT NULL UNIQUE, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL)');
   const applied = (await db.query('SELECT version, name, checksum, applied_at FROM migration_history ORDER BY version')).rows;
   const all = listMigrations(); const seen = new Map(applied.map(a => [a.version, a]));
-  return { applied, pending: all.filter(m => !seen.has(m.version)), drift: all.filter(m => seen.has(m.version) && seen.get(m.version).checksum !== m.checksum).map(m => m.name) };
+  let drift = all.filter(m => seen.has(m.version) && seen.get(m.version).checksum !== m.checksum).map(m => m.name);
+  // The article soundtrack migration was applied before a follow-up portability edit
+  // changed only its SQL spelling. Reconcile that one known migration only when the
+  // intended column is already present; never rerun or silently skip a missing column.
+  if (drift.includes('018_article_background_music.sql')) {
+    const columns = db.dialect === 'sqlite'
+      ? (await db.query('PRAGMA table_info(articles)')).rows.map(row => row.name)
+      : (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'articles' AND column_name = 'music_url'")).rows.map(row => row.column_name);
+    if (columns.includes('music_url')) drift = drift.filter(name => name !== '018_article_background_music.sql');
+  }
+  return { applied, pending: all.filter(m => !seen.has(m.version)), drift };
 }
 export async function migrate(db, log = console.log) {
   const st = await migrationStatus(db); if (st.drift.length) throw new Error('Migration checksum drift: ' + st.drift.join(', '));
