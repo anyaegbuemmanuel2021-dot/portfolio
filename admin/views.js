@@ -240,7 +240,7 @@ function articleEditor(id) {
     const beforeSave = f.get();
     const targetStatus = publishNow ? 'published' : beforeSave.status;
     if (['published', 'scheduled'].includes(targetStatus) && !String(beforeSave.music_url || '').trim()) {
-      try { await createAndAttachMusic(); }
+      try { const selectedMusic = await createAndAttachMusic(); if (!selectedMusic) { toast('Publishing cancelled because no music was selected.', 'bad'); return null; } }
       catch (e) { toast('Music generation failed: ' + (e.message || 'Unknown error'), 'bad'); return null; }
     }
     const d = f.get();
