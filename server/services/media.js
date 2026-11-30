@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { inflateRawSync } from 'node:zlib';
 const now = () => new Date().toISOString();
 const MAX_IMAGE_PIXELS = 40_000_000;
-const TYPES = { png: ['image/png', 'png'], jpeg: ['image/jpeg', 'jpg'], gif: ['image/gif', 'gif'], webp: ['image/webp', 'webp'], pdf: ['application/pdf', 'pdf'], docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'] };
+const TYPES = { png: ['image/png', 'png'], jpeg: ['image/jpeg', 'jpg'], gif: ['image/gif', 'gif'], webp: ['image/webp', 'webp'], pdf: ['application/pdf', 'pdf'], docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'], wav: ['audio/wav', 'wav'] };
 
 const MAX_DOCX_ENTRIES = 512;
 const MAX_DOCX_UNCOMPRESSED = 64 * 1024 * 1024;
@@ -305,7 +305,7 @@ export function mediaService(db, storage) {
     },
     async upload(buf, { filename = 'upload', folderId = null, alt = null, adminId }) {
       if (!buf.length) throw new HttpError(400, 'Empty file'); if (buf.length > config.maxUploadBytes) throw new HttpError(413, `File exceeds ${config.maxUploadBytes / 1048576} MB limit`);
-      const kind = sniff(buf, filename); if (!kind) throw new HttpError(415, 'Unsupported file type. Allowed: PNG, JPEG, GIF, WebP, PDF, DOCX');
+      const kind = sniff(buf, filename); if (!kind) throw new HttpError(415, 'Unsupported file type. Allowed: PNG, JPEG, GIF, WebP, PDF, DOCX, PCM WAV audio');
       const safeName = String(filename).replace(/[^\w .-]+/g, '_').trim().slice(0, 120) || 'upload';
       let uploadedKeys = [];
       try {
