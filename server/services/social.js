@@ -15,7 +15,7 @@ function captionFor(platform, article, url) {
   const hashtags = tags(article.tags);
   if (platform === 'linkedin') return [title, excerpt, 'Read the full article: ' + url, hashtags].filter(Boolean).join('\n\n');
   if (platform === 'instagram') return [title, excerpt, 'Read the full article through the link in bio or story:', url, hashtags || '#WebDevelopment #ProfessionalGrowth'].filter(Boolean).join('\n\n');
-  if (platform === 'tiktok') return excerpt;
+  if (platform === 'tiktok') return [title, excerpt, hashtags].filter(Boolean).join('\n\n').slice(0, 4000);
   return [title, excerpt, 'Read the full article:', url, hashtags].filter(Boolean).join('\n\n');
 }
 
