@@ -290,14 +290,26 @@
       var extra = {};
       try { extra = block.data ? JSON.parse(block.data) : {}; } catch (_) { extra = {}; }
       if (!extra || typeof extra !== 'object' || Array.isArray(extra)) extra = {};
-      if (extra.button_text) {
-        var button = $('[data-cms-button]', root);
-        if (button) { button.textContent = String(extra.button_text); if (extra.button_url) { var href = safeUrl(extra.button_url); if (href !== '#') button.href = href; } }
+      var button = $('[data-cms-button]', root);
+      var buttonText = block.button_text || extra.button_text;
+      var buttonUrl = block.button_url || extra.button_url;
+      if (button && buttonText) {
+        button.textContent = String(buttonText);
+        var buttonLink = button.closest('a');
+        if (buttonUrl && buttonLink) { var buttonHref = safeUrl(buttonUrl); if (buttonHref !== '#') buttonLink.href = buttonHref; }
       }
-      if (extra.image_url) {
-        var image = $('[data-cms-image]', root);
-        if (image) { var src = safeUrl(extra.image_url); if (src !== '#') { image.src = src; if (extra.image_alt) image.alt = String(extra.image_alt); } }
+      var secondaryButton = $('[data-cms-secondary-button]', root);
+      var secondaryText = block.secondary_button_text || extra.secondary_button_text;
+      var secondaryUrl = block.secondary_button_url || extra.secondary_button_url;
+      if (secondaryButton && secondaryText) {
+        secondaryButton.textContent = String(secondaryText);
+        var secondaryLink = secondaryButton.closest('a');
+        if (secondaryUrl && secondaryLink) { var secondaryHref = safeUrl(secondaryUrl); if (secondaryHref !== '#') secondaryLink.href = secondaryHref; }
       }
+      var image = $('[data-cms-image]', root);
+      var imageUrl = block.image_url || extra.image_url;
+      var imageAlt = block.image_alt || extra.image_alt;
+      if (image && imageUrl) { var src = safeUrl(imageUrl); if (src !== '#') { image.src = src; if (imageAlt) image.alt = String(imageAlt); } }
       if (block.seo_title) {
         document.title = String(block.seo_title);
         $$('meta[property="og:title"], meta[name="twitter:title"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_title)); });
