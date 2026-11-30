@@ -343,7 +343,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const status = data.data?.status || 'PROCESSING';
     return { status, detail: data.data?.fail_reason || null, url: data.data?.share_url || null, published: status === 'PUBLISH_COMPLETE', failed: status === 'FAILED' };
   }
-  async function publish(provider, { caption, mediaUrl, linkUrl, title, description, privacyLevel, mediaType, allowComments = false, allowDuet = false, allowStitch = false, brandContent = false, brandOrganic = false, isAigc = false, consent = false }) {
+  async function publish(provider, { caption, mediaUrl, linkUrl, title, description, privacyLevel, mediaType, autoAddMusic = false, allowComments = false, allowDuet = false, allowStitch = false, brandContent = false, brandOrganic = false, isAigc = false, consent = false }) {
     const token = await accessToken(provider);
     const text = String(caption || '').trim().slice(0, provider === 'x' ? 280 : provider === 'tiktok' ? 4000 : 2200);
     if (provider === 'facebook') {
@@ -390,7 +390,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         const allowedPrivacy = Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options : [];
         if (!privacyLevel || !allowedPrivacy.includes(privacyLevel)) throw new HttpError(422, 'Choose one of the privacy options returned by TikTok before publishing.');
         const postInfo = isPhoto
-          ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true }
+          ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000), privacy_level: privacyLevel, auto_add_music: autoAddMusic === true, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true }
           : { title: cleanTikTokCopy(text).slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true, is_aigc: isAigc === true };
         const endpoint = isPhoto
           ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
