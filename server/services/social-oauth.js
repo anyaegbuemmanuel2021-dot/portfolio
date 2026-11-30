@@ -314,14 +314,14 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     };
   }
   async function accessToken(provider) {
+    const encrypted = await get(provider, 'access_token_enc');
+    if (!encrypted) throw new HttpError(409, provider + ' is not connected. Connect the account first.');
     if (provider === 'tiktok') {
       const [savedClientKeyHash, currentClientKeyHash] = await Promise.all([get('tiktok', 'client_key_hash'), Promise.resolve(tiktokClientKeyHash(process.env.TIKTOK_CLIENT_KEY))]);
       if (!savedClientKeyHash || !currentClientKeyHash || savedClientKeyHash !== currentClientKeyHash) {
         throw new HttpError(409, tiktokClientKeyReconnectMessage);
       }
     }
-    const encrypted = await get(provider, 'access_token_enc');
-    if (!encrypted) throw new HttpError(409, provider + ' is not connected. Connect the account first.');
     let expires = await get(provider, 'expires_at');
     if (expires && new Date(expires).getTime() <= Date.now()) {
       const refreshEnc = await get(provider, 'refresh_token_enc');
