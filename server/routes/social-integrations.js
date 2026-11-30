@@ -1,4 +1,32 @@
 import { HttpError } from '../lib/validate.js';
+import { config } from '../config.js';
+
+export function tiktokMediaDeliveryUrl(mediaUrl, postId, { siteUrl = config.siteUrl, cloudName = config.storage.cloudinary.cloudName } = {}) {
+  let media;
+  try { media = new URL(String(mediaUrl || '')); } catch { throw new HttpError(422, 'TikTok media must use a valid public HTTPS URL.'); }
+  if (media.protocol !== 'https:' || media.username || media.password) throw new HttpError(422, 'TikTok media must use a valid public HTTPS URL.');
+  if (media.hostname.toLowerCase() !== 'res.cloudinary.com') return media.href;
+  if (!cloudName || !media.pathname.startsWith('/' + cloudName + '/') || !/^\\/[^/]+\\/(?:image|video)\\/upload\\//.test(media.pathname)) {
+    throw new HttpError(422, 'This Cloudinary asset does not match the portfolio storage configuration.');
+  }
+  return siteUrl.replace(/\\/+$/, '') + '/api/social/posts/' + encodeURIComponent(postId) + '/tiktok-media';
+}
+
+async function readTikTokMedia(response, maxBytes = 20 * 1024 * 1024) {
+  const declaredLength = Number(response.headers.get('content-length') || 0);
+  if (declaredLength > maxBytes) throw new HttpError(413, 'TikTok media exceeds the 20 MB transfer limit.');
+  if (!response.body) throw new HttpError(502, 'Cloudinary returned an empty media response.');
+  const reader = response.body.getReader();
+  const chunks = []; let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) { await reader.cancel(); throw new HttpError(413, 'TikTok media exceeds the 20 MB transfer limit.'); }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, size);
+}
 
 const redirect = location => ({ __raw: true, status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Content-Length': '0' }, body: '' });
 const providers = ['facebook', 'instagram', 'x', 'tiktok'];
@@ -48,6 +76,28 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
   app.get('/api/social/calendar', { auth: 'articles' }, async ctx => social.calendar({ from: ctx.query.from, to: ctx.query.to }));
   app.get('/api/social/posts/:id/history', { auth: 'articles' }, async ctx => ({ events: await social.history(ctx.params.id) }));
   app.get('/api/social/connections', { auth: 'articles' }, async () => ({ connections: await social.connections() }));
+  // TikTok requires PULL_FROM_URL assets to be hosted on a verified domain.
+  // Serve configured Cloudinary assets from the portfolio origin instead of exposing
+  // Cloudinary's shared delivery domain to TikTok's URL ownership check.
+  app.get('/api/social/posts/:id/tiktok-media', async ctx => {
+    const row = (await db.query('SELECT s.media_url,a.featured_image_url FROM social_posts s JOIN articles a ON a.id=s.article_id WHERE s.id=$1 AND s.platform=$2', [ctx.params.id, 'tiktok'])).rows[0];
+    if (!row) throw new HttpError(404, 'TikTok media not found.');
+    const mediaUrl = row.media_url || row.featured_image_url;
+    let source;
+    try { source = new URL(String(mediaUrl || '')); } catch { throw new HttpError(404, 'TikTok media URL is unavailable.'); }
+    const cloudName = config.storage.cloudinary.cloudName;
+    if (source.protocol !== 'https:' || source.hostname.toLowerCase() !== 'res.cloudinary.com' || !cloudName || !source.pathname.startsWith('/' + cloudName + '/') || !/^\\/[^/]+\\/(?:image|video)\\/upload\\//.test(source.pathname)) {
+      throw new HttpError(404, 'This TikTok media proxy only serves assets from the configured Cloudinary account.');
+    }
+    const response = await fetch(source.href, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new HttpError(502, 'Cloudinary could not deliver the TikTok media.');
+    const contentType = String(response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+    const image = /^\\/[^/]+\\/image\\/upload\\//.test(source.pathname);
+    const allowedTypes = image ? ['image/jpeg', 'image/png', 'image/webp'] : ['video/mp4', 'video/quicktime', 'video/webm'];
+    if (!allowedTypes.includes(contentType)) throw new HttpError(415, 'Cloudinary returned an unsupported TikTok media format.');
+    const body = await readTikTokMedia(response);
+    return { __raw: true, status: 200, headers: { 'Content-Type': contentType, 'Content-Length': String(body.length), 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' }, body };
+  });
   app.get('/api/integrations/tiktok/creator-info', { auth: 'articles' }, async () => oauth.creatorInfo());
   app.get('/api/social/posts/:id/status', { auth: 'articles' }, async ctx => {
     const row = (await db.query('SELECT id,platform,status,provider_post_id FROM social_posts WHERE id=$1', [ctx.params.id])).rows[0];
@@ -94,11 +144,14 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     if (!claimed.rowCount) throw new HttpError(409, 'This post is already being processed or is not approved.');
     try {
       await social.recordEvent(row.id, 'publishing_started', { status: 'publishing' }, { platform: row.platform, mode: 'manual' });
+      const mediaUrl = row.platform === 'tiktok'
+        ? tiktokMediaDeliveryUrl(row.media_url || row.featured_image_url, row.id)
+        : row.media_url || row.featured_image_url;
       const result = await oauth.publish(row.platform, {
         caption: row.caption,
         title: row.platform === 'tiktok' ? String(ctx.body?.title ?? row.article_excerpt ?? row.article_title) : undefined,
         description: row.platform === 'tiktok' ? String(ctx.body?.description ?? row.caption) : undefined,
-        mediaUrl: row.media_url || row.featured_image_url,
+        mediaUrl,
         linkUrl: row.link_url,
         privacyLevel: ctx.body?.privacy_level,
         mediaType: ctx.body?.media_type,
