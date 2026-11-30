@@ -254,7 +254,7 @@
         var canonical = $('link[rel="canonical"]');
         if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
         canonical.href = canonicalBase.replace(/\/$/, '') + location.pathname;
-        $$$('meta[property="og:url"]').forEach(function (meta) { meta.setAttribute('content', canonical.href); });
+        $$('meta[property="og:url"]').forEach(function (meta) { meta.setAttribute('content', canonical.href); });
       }
     }
     if (settings.footer_tagline) $$('.footer__tagline').forEach(function (el) { text(el, safeCopy(settings.footer_tagline)); });
