@@ -275,7 +275,8 @@
     (data.homepage_sections || []).forEach(function (section) { var root = $('[data-cms-section="' + String(section.key).replace(/[^a-z0-9_-]/gi, '') + '"]'); if (!root) return; var heading = $('[data-cms-title]', root); var body = $('[data-cms-body]', root); text(heading, safeCopy(section.title)); text(body, safeCopy(section.body)); });
     var settings = data.settings || {}; if (settings.site_title) document.title = safeCopy(settings.site_title); applySettings(settings); renderTestimonials(data.testimonials || []);
     // Page-specific blocks are database-managed and only replace explicitly marked sections.
-    var pageKey = (document.body && document.body.getAttribute('data-page')) || location.pathname.split('/').pop().replace(/\.html$/i, '') || 'home';
+    var pagePath = location.pathname.replace(/\\/+$/, '');
+    var pageKey = (document.body && document.body.getAttribute('data-page')) || pagePath.split('/').pop().replace(/\.html$/i, '') || 'home';
     if (pageKey === 'index') pageKey = 'home';
     (data.page_content || []).filter(function (block) { return block.page_key === pageKey; }).forEach(function (block) {
       var key = String(block.section_key || '').replace(/[^a-z0-9_-]/gi, '');
