@@ -639,3 +639,30 @@ test('social delivery history endpoint is authenticated and returns persisted ev
   const anonymous = await api('GET', '/api/social/posts/' + post.id + '/history', null, { auth: false });
   assert.equal(anonymous.s, 401);
 });
+
+test('page content records are managed by admins and exposed only when published', async () => {
+  const created = await api('POST', '/api/admin/page_content', {
+    page_key: 'about',
+    section_key: 'database-migration-test',
+    title: 'Database-managed heading',
+    body: 'Database-managed body text.',
+    data: JSON.stringify({ button_text: 'Learn more', button_url: '/projects.html' }),
+    sort_order: 999,
+    is_published: true
+  });
+  assert.equal(created.s, 201);
+  const id = created.j.data.id;
+  try {
+    const content = await api('GET', '/api/content', null, { auth: false });
+    const block = content.j.data.page_content.find(item => item.id === id);
+    assert.ok(block);
+    assert.equal(block.page_key, 'about');
+    assert.equal(block.title, 'Database-managed heading');
+    const hidden = await api('PUT', '/api/admin/page_content/' + id, { is_published: false });
+    assert.equal(hidden.s, 200);
+    const refreshed = await api('GET', '/api/content', null, { auth: false });
+    assert.equal(refreshed.j.data.page_content.some(item => item.id === id), false);
+  } finally {
+    await api('DELETE', '/api/admin/page_content/' + id);
+  }
+});
