@@ -11,7 +11,7 @@ const now = () => new Date().toISOString();
 export function adminRoutes(app, { db, auth, articles, media, leads, email, ads, analytics, storage, mailer, social }) {
   const settings = kv(db, 'site_settings'); const sys = kv(db, 'system_settings');
   // ---- articles ----
-  const A = { title: { required: true, max: 200 }, slug: { max: 100 }, excerpt: { max: 500 }, content_md: { max: 200000 }, featured_image_url: { type: 'url' }, category_id: { max: 40 }, seo_title: { max: 120 }, seo_description: { max: 300 }, canonical_url: { type: 'url', relative: false }, status: { enum: ['draft', 'published', 'scheduled'] }, publish_at: { type: 'date' } };
+  const A = { title: { required: true, max: 200 }, slug: { max: 100 }, excerpt: { max: 500 }, content_md: { max: 200000 }, featured_image_url: { type: 'url' }, category_id: { max: 40 }, seo_title: { max: 120 }, seo_description: { max: 300 }, canonical_url: { type: 'url', relative: false }, music_url: { type: 'url' }, status: { enum: ['draft', 'published', 'scheduled'] }, publish_at: { type: 'date' } };
   const g = p => ({ auth: p });
   const artIn = ctx => { const d = validate(A, ctx.body); d.tags = Array.isArray(ctx.body.tags) ? ctx.body.tags.map(String).slice(0, 15) : []; return d; };
   app.get('/api/admin/articles', g('articles'), async ctx => { const r = await articles.listAdmin(ctx.query); return { data: r.rows, meta: { total: r.total, page: r.page, limit: r.limit } }; });
