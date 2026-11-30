@@ -59,6 +59,7 @@ test('public and API responses do not disclose framework or server version heade
       catch { return ''; }
     });
   assert.equal(adminCspHosts.some(host => host === 'accounts.google.com'), false, 'admin login must not permit unused Google identity scripts or frames');
+  assert.ok(adminCsp.includes("media-src 'self' blob:"), 'admin audio preview must allow locally generated Blob audio');
 });
 
 test('trusted proxy client IP uses Cloudflare visitor identity and ignores spoofable forwarding chains', () => {
