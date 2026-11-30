@@ -33,12 +33,12 @@ test('new published articles auto-post to connected enabled Facebook, Instagram 
 });
 
 
-test('TikTok article photo captions contain the article excerpt without external links or promotional calls to action', async () => {
+test('TikTok article photo captions include the article title and excerpt without external links or promotional calls to action', async () => {
   const db = publishingDb();
   const social = socialService(db);
   await social.enqueueArticle('article-1');
   const post = db.posts.get('tiktok');
-  assert.equal(post.caption, 'A useful article excerpt');
+  assert.equal(post.caption, 'A new article\n\nA useful article excerpt');
   assert.equal(post.caption.includes('http'), false);
   assert.doesNotMatch(post.caption, /read the full article/i);
 });
