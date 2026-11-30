@@ -124,3 +124,13 @@ test('TikTok Direct Post enforces commercial disclosure, privacy and creator vid
   );
   assert.equal(validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'video', video_duration_sec: 60 }), true);
 });
+
+
+test('TikTok Direct Post refuses to start when creator_info says the creator cannot post now', async () => {
+  const { validateTikTokPublishOptions } = await import('../server/services/tiktok-compliance.js');
+  const creator = { can_post: false, privacy_level_options: ['PUBLIC_TO_EVERYONE'] };
+  assert.throws(
+    () => validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'photo' }),
+    /cannot publish right now/i,
+  );
+});
