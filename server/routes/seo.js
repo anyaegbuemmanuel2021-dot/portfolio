@@ -193,6 +193,7 @@ export async function decorateHtml(html, pathname) {
       out = out.replace(/(<div\s+id=["']articleList["'][^>]*>)[\s\S]*?(<\/div>)/i, '$1' + cards + '$2');
     }
   }
+  // Keep published CMS project/service detail links in the server-rendered HTML for crawlers.
   if (path === '/projects' || path === '/services') {
     const kind = path === '/projects' ? 'projects' : 'services';
     const rows = (await _db.query('SELECT title, slug FROM ' + kind + ' WHERE is_published = TRUE ORDER BY sort_order ASC, title ASC')).rows;
