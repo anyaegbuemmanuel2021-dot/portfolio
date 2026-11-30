@@ -510,7 +510,7 @@ test('TikTok Direct Post includes creator-selected commercial disclosure and AI-
   try {
     const oauth = socialOAuthService(db, { security });
     await oauth.publish('tiktok', {
-      caption: 'Article caption', title: 'Article subtitle', description: 'Article summary',
+      caption: 'Article caption', title: 'Article subtitle', description: 'Article summary\\n\\nRead the full article: https://portfolio.example/article',
       mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo',
       privacyLevel: 'PUBLIC_TO_EVERYONE', consent: true,
       brandContent: true, brandOrganic: false, isAigc: true,
