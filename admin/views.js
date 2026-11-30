@@ -75,10 +75,13 @@ function articleList() {
   api('GET', '/admin/article_categories?limit=100').then(r => { for (const c of r.data || []) category.append(h('option', { value: c.id }, c.name)); }).catch(e => toast(e.message, 'bad'));
   load(); return root;
 }
-async function generateArticleInstrumental() {
+async function generateArticleInstrumental(options = {}) {
   // Original cinematic ambient instrumental: felt-piano-like keys, warm sustained strings,
   // soft bass and a delicate top-line. Entirely local; no paid API or copied recording.
-  const sampleRate = 24000, seconds = 24, frames = sampleRate * seconds;
+  const sampleRate = 24000, seconds = Math.max(12, Math.min(48, Number(options.duration) || 24)), frames = sampleRate * seconds;
+  const instruments = new Set(options.instruments || ['piano', 'strings', 'bass', 'pad']);
+  const style = options.style || 'cinematic', mood = options.mood || 'elegant';
+  const moodGain = ({ calm: .82, emotional: .92, confident: 1.04, uplifting: 1.12, focused: .96, elegant: .9 })[mood] || 1;
   const left = new Float32Array(frames), right = new Float32Array(frames);
   const hz = n => 440 * Math.pow(2, (n - 69) / 12);
   const addVoice = (midi, start, duration, velocity, voice = 'piano', pan = 0) => {
@@ -89,10 +92,10 @@ async function generateArticleInstrumental() {
       ? [1, .52, .29, .16, .09, .045, .022]
       : voice === 'strings' ? [1, .32, .18, .09, .045] : [1, .18, .06];
     const phases = partials.map(() => Math.random() * Math.PI * 2);
-    const attack = voice === 'strings' ? .42 : voice === 'pad' ? .22 : .008;
+    const attack = voice === 'strings' ? .42 : voice === 'pad' ? .75 : .008;
     const decay = voice === 'piano' ? 1.45 + Math.max(0, midi - 60) * .012 : .16;
-    const sustain = voice === 'piano' ? .22 : .72;
-    const release = voice === 'strings' ? .8 : .28;
+    const sustain = voice === 'piano' ? .22 : voice === 'pad' ? .9 : .72;
+    const release = voice === 'strings' ? .8 : voice === 'pad' ? 1.2 : .28;
     const lpan = Math.sqrt((1 - pan) * .5), rpan = Math.sqrt((1 + pan) * .5);
     for (let i = 0; i < count; i++) {
       const t = i / sampleRate, remain = (count - i) / sampleRate;
@@ -123,23 +126,23 @@ async function generateArticleInstrumental() {
     { bass: 43, chord: [55,59,62,67], arp: [67,71,74,79], melody: [83,86,83,79,76,79,76,72] }
   ];
   progression.forEach((bar, index) => {
-    const base = index * 3;
-    // Slow, wide string bed under the piano harmony.
-    bar.chord.forEach((note, i) => addVoice(note - 12, base, 3.15, .075 - i * .006, 'strings', (i - 1.5) * .42));
-    addVoice(bar.bass, base, 2.6, .16, 'bass', -.18);
-    addVoice(bar.bass + 12, base + 1.52, 1.25, .075, 'bass', .12);
-    // Broken-chord piano pattern, alternating stereo placement.
-    for (let step = 0; step < 8; step++) {
-      const at = base + step * .375;
-      addVoice(bar.arp[step % 4] + (step > 3 ? 12 : 0), at, .78, step % 2 ? .115 : .145, 'piano', step % 2 ? .24 : -.24);
-      if (step === 0 || step === 4) {
-        bar.chord.slice(0, 3).forEach((note, j) => addVoice(note, at, 1.25, .055, 'piano', (j - 1) * .28));
-      }
-      if (step === 2 || step === 6) addVoice(bar.melody[step], at + .08, .88, .105, 'piano', .12);
+    const barSeconds = seconds / progression.length, beat = barSeconds / 8, base = index * barSeconds;
+    // Selectable layers: every instrument can be independently enabled or omitted.
+    if (instruments.has('strings')) bar.chord.forEach((note, i) => addVoice(note - 12, base, barSeconds * 1.05, .075 - i * .006, 'strings', (i - 1.5) * .42));
+    if (instruments.has('pad')) bar.chord.forEach((note, i) => addVoice(note - 12, base, barSeconds * 1.08, .035 - i * .002, 'pad', (i - 1.5) * .34));
+    if (instruments.has('bass')) {
+      addVoice(bar.bass, base, barSeconds * .86, .16, 'bass', -.18);
+      addVoice(bar.bass + 12, base + barSeconds * .5, barSeconds * .42, .075, 'bass', .12);
     }
-    // A restrained high-register answer phrase every second bar.
-    if (index % 2 === 1) [0, 2, 4, 6].forEach((step, j) =>
-      addVoice(bar.melody[step] + 12, base + step * .375 + .12, .72, .045, 'strings', .32));
+    if (instruments.has('piano')) for (let step = 0; step < 8; step++) {
+      const at = base + step * beat;
+      const sparse = style === 'ambient' || style === 'minimal-piano';
+      if (!sparse || step % 2 === 0) addVoice(bar.arp[step % 4] + (step > 3 ? 12 : 0), at, beat * 2.05, step % 2 ? .115 : .145, 'piano', step % 2 ? .24 : -.24);
+      if (step === 0 || (style !== 'ambient' && step === 4)) bar.chord.slice(0, 3).forEach((note, j) => addVoice(note, at, beat * 3.2, .055, 'piano', (j - 1) * .28));
+      if ((step === 2 || step === 6) && style !== 'minimal-piano') addVoice(bar.melody[step], at + .08, beat * 2.3, .105, 'piano', .12);
+    }
+    if (instruments.has('strings') && index % 2 === 1 && style !== 'minimal-piano') [0, 2, 4, 6].forEach(step =>
+      addVoice(bar.melody[step] + 12, base + step * beat + .12, beat * 1.9, .045, 'strings', .32));
   });
 
   // Gentle stereo room reflections; short cross-channel echoes add depth without clouding the keys.
@@ -150,7 +153,7 @@ async function generateArticleInstrumental() {
   }
   let peak = 0;
   for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
-  const gain = peak > 0 ? .82 / peak : 1;
+  const gain = peak > 0 ? (.82 * moodGain) / peak : 1;
   const wav = new ArrayBuffer(44 + frames * 4), view = new DataView(wav);
   const write = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
   write(0, 'RIFF'); view.setUint32(4, wav.byteLength - 8, true); write(8, 'WAVE'); write(12, 'fmt ');
@@ -175,16 +178,42 @@ function articleEditor(id) {
   const meta = () => form([T('title', 'Title', { required: true }), T('slug', 'URL slug', { help: 'Auto-generated from title if empty.' }), T('excerpt', 'Subtitle / excerpt', { type: 'textarea', rows: 3, help: 'Used as the title for TikTok photo posts. Keep it concise.' }), T('featured_image_url', 'Featured image', { type: 'image' }), T('category_id', 'Category', { type: 'select', options: [['', '— none —'], ...cats.map(c => [c.id, c.name])] }), T('tags', 'Tags (comma separated)'), T('seo_title', 'SEO title'), T('seo_description', 'SEO description', { type: 'textarea', rows: 3 }), T('canonical_url', 'Canonical URL'), T('music_url', 'Background music URL', { help: 'Generated automatically when publishing. You can leave this empty.' }), T('status', 'Status', { type: 'select', options: ['draft', 'published', 'scheduled'] }), T('publish_at', 'Publish at (for scheduled)', { type: 'datetime' })], { ...art, tags: (art.tags || []).map(t => t.name || t).join(', ') }, opt);
   let f;
   async function createAndAttachMusic() {
-    toast('Generating original instrumental music…', 'ok');
-    const blob = await generateArticleInstrumental();
-    const uploaded = await api('POST', '/media/upload', blob, { raw: true, filename: 'article-music-' + Date.now() + '.wav' });
+    const style = h('select', { 'aria-label': 'Music style' },
+      [['cinematic','Cinematic'],['corporate','Corporate'],['ambient','Ambient'],['inspirational','Inspirational'],['jazz','Jazz lounge'],['afro-inspired','Afro-inspired'],['minimal-piano','Minimal piano']].map(([v,l]) => h('option', { value: v }, l)));
+    const mood = h('select', { 'aria-label': 'Music mood' },
+      [['elegant','Elegant'],['calm','Calm'],['emotional','Emotional'],['confident','Confident'],['uplifting','Uplifting'],['focused','Focused']].map(([v,l]) => h('option', { value: v }, l)));
+    const duration = h('select', { 'aria-label': 'Music duration' },
+      [['16','16 seconds'],['24','24 seconds'],['32','32 seconds'],['40','40 seconds']].map(([v,l]) => h('option', { value: v }, l)));
+    const checks = ['piano','strings','bass','pad'].map(name => {
+      const input = h('input', { type: 'checkbox', checked: true, 'aria-label': name });
+      return { name, input, row: h('label', { class: 'row' }, input, name[0].toUpperCase() + name.slice(1)) };
+    });
+    const panel = h('div', { class: 'article-music-settings' },
+      h('p', { class: 'help' }, 'Choose the sound before generating. You can change these settings and create another version any time.'),
+      h('label', {}, 'Style', style), h('label', {}, 'Mood', mood), h('label', {}, 'Duration', duration),
+      h('p', {}, 'Instruments'), h('div', { class: 'row' }, ...checks.map(x => x.row)));
+    const choice = await new Promise(resolve => {
+      let settled = false;
+      const finish = value => { if (settled) return; settled = true; picker.close(); resolve(value); };
+      const picker = modal('Choose your article music', h('div', {}, panel,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn primary', type: 'button', onclick: () => finish({ style: style.value, mood: mood.value, duration: Number(duration.value), instruments: checks.filter(x => x.input.checked).map(x => x.name) }) }, 'Generate music'),
+          h('button', { class: 'btn', type: 'button', onclick: () => finish(null) }, 'Cancel'))),
+        { onClose: () => { if (!settled) { settled = true; resolve(null); } } });
+    });
+    if (!choice) return null;
+    if (!choice.instruments.length) throw new Error('Choose at least one instrument.');
+    toast('Generating your selected music style…', 'ok');
+    const blob = await generateArticleInstrumental(choice);
+    const uploaded = await api('POST', '/media/upload', blob, { raw: true, filename: 'article-music-' + choice.style + '-' + Date.now() + '.wav' });
     const input = f.el.querySelector('[name="music_url"]');
     if (!input) throw new Error('Background music field is unavailable. Reopen the article editor and try again.');
     input.value = uploaded.data.url;
     const previewUrl = URL.createObjectURL(blob);
     const player = h('audio', { controls: true, src: previewUrl });
-    modal('Generated background music', h('div', {}, player, h('p', { class: 'help' }, 'Original instrumental generated locally and saved to your media storage. Save or publish the article to attach this URL.')));
-    toast('Background music generated and attached to this article.', 'ok');
+    modal('Preview your generated music', h('div', {}, h('p', {}, choice.style.replace(/-/g, ' ') + ' · ' + choice.mood + ' · ' + choice.duration + ' seconds'), player,
+      h('p', { class: 'help' }, 'Listen before saving. This music is attached to the article draft; save or publish the article to keep the change.')));
+    toast('Music generated and attached. Preview it before saving the article.', 'ok');
     return uploaded.data.url;
   }
   async function save(publishNow = false) {
