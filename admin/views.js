@@ -459,6 +459,9 @@ export function socialPostsView(view = 'overview') {
       const privacy = h('select', { 'aria-label': 'TikTok privacy setting' },
         [h('option', { value: '' }, 'Choose privacy setting'), ...(tiktokCreator?.privacy_level_options || []).map(value => h('option', { value }, ({ PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' })[value] || value))]);
       const mediaType = h('select', { 'aria-label': 'TikTok media type' }, h('option', { value: 'photo' }, 'Photo post'), h('option', { value: 'video' }, 'Video post'));
+      const autoAddMusic = h('input', { type: 'checkbox', 'aria-label': 'Add recommended TikTok music automatically' });
+      autoAddMusic.checked = true;
+      const autoAddMusicLabel = h('label', { class: 'social-check' }, autoAddMusic, ' Let TikTok add recommended music automatically (photo posts)');
       const videoDuration = h('input', { type: 'number', min: 1, step: 1, 'aria-label': 'Video duration in seconds', placeholder: 'Enter video duration in seconds' });
       const videoDurationField = h('div', {}, h('label', {}, 'Video duration (seconds)'), videoDuration, h('p', { class: 'help' }, 'TikTok allows up to ' + (tiktokCreator?.max_video_post_duration_sec || 'the creator-specific limit') + ' seconds for this account.'));
       mediaType.value = /\.(mp4|mov|webm)(?:$|\?)/i.test(media.value) ? 'video' : 'photo';
@@ -503,6 +506,7 @@ export function socialPostsView(view = 'overview') {
         allowStitchLabel.hidden = mediaType.value !== 'video';
         isAigcLabel.hidden = mediaType.value === 'video' && !tiktokDirectPost;
         photoTitleField.hidden = mediaType.value !== 'photo';
+        autoAddMusicLabel.hidden = mediaType.value !== 'photo' || !tiktokDirectPost;
         videoDurationField.hidden = mediaType.value !== 'video' || !tiktokDirectPost;
         commercialFields.hidden = !commercialDisclosure.checked;
         const privateVisibility = ['SELF_ONLY', 'FOLLOWER_OF_CREATOR'].includes(privacy.value);
@@ -571,7 +575,7 @@ export function socialPostsView(view = 'overview') {
         }
         try {
           await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, media_url: media.value, status: 'approved' });
-          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value, brand_content: commercialDisclosure.checked && brandContent.checked, brand_organic: commercialDisclosure.checked && brandOrganic.checked } : {}), title: photoTitle.value.trim(), description: caption.value, commercial_disclosure: commercialDisclosure.checked, video_duration_sec: mediaType.value === 'video' ? Number(videoDuration.value) : undefined, media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, is_aigc: isAigc.checked, consent: true });
+          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value, brand_content: commercialDisclosure.checked && brandContent.checked, brand_organic: commercialDisclosure.checked && brandOrganic.checked } : {}), title: photoTitle.value.trim(), description: caption.value, auto_add_music: mediaType.value === 'photo' && autoAddMusic.checked, commercial_disclosure: commercialDisclosure.checked, video_duration_sec: mediaType.value === 'video' ? Number(videoDuration.value) : undefined, media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, is_aigc: isAigc.checked, consent: true });
           toast(result.data.mode === 'inbox' ? 'Sent to TikTok inbox. Open the notification to finish publishing.' : result.data.pending ? 'TikTok accepted the post. Processing has started.' : 'TikTok post submitted.', 'ok');
           await load();
         } catch (e) { toast(e.message || 'TikTok publishing failed', 'bad'); await load(); }
@@ -598,6 +602,7 @@ export function socialPostsView(view = 'overview') {
           h('label', {}, 'Media type'), mediaType,
           mediaType.value === 'photo' ? h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview) : null,
           photoTitleField,
+          autoAddMusicLabel,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
           h('p', { class: 'help' }, "Cloudinary media is delivered through this portfolio's own domain. Verify the portfolio domain or URL prefix once in TikTok Developer → URL properties. For other media hosts, verify that exact host; TikTok does not follow redirects."),
           tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy, commercialDisclosureLabel, commercialFields) : null,
