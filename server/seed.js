@@ -38,6 +38,28 @@ export async function seed(db) {
   }
   if (!(await count('navigation_items'))) await ins('navigation_items', [['Home', 'index.html'], ['About', 'about.html'], ['Projects', 'projects.html'], ['Services', 'services.html'], ['Contact', 'contact.html'], ['Articles', 'articles.html']].map(([label, url]) => ({ label, url, location: 'header' })));
   if (!(await count('social_links'))) await ins('social_links', [['LinkedIn', 'https://linkedin.com/in/anyaegbu-emmanuel', 'fab fa-linkedin-in'], ['Instagram', 'https://instagram.com/anyaegbu_emmanuel', 'fab fa-instagram'], ['TikTok', 'https://tiktok.com/@anyaegbu_emmanuel', 'fab fa-tiktok']].map(([platform, url, icon]) => ({ platform, url, icon })));
+  if (!(await count('skills'))) await ins('skills', [
+    { name: 'HTML5', category: 'Web Development' },
+    { name: 'CSS3', category: 'Web Development' },
+    { name: 'JavaScript fundamentals', category: 'Web Development' },
+    { name: 'Responsive layouts', category: 'Web Development' },
+    { name: 'Flexbox', category: 'Web Development' },
+    { name: 'CSS Grid', category: 'Web Development' },
+    { name: 'CSS animations', category: 'Web Development' },
+    { name: 'Figma', category: 'Design & Creative Tools' },
+    { name: 'Canva', category: 'Design & Creative Tools' },
+    { name: 'AI video creation', category: 'Design & Creative Tools' },
+    { name: 'VS Code', category: 'Development Workflow' },
+    { name: 'Git', category: 'Development Workflow' },
+    { name: 'GitHub', category: 'Development Workflow' },
+    { name: 'AI tools', category: 'Development Workflow' }
+  ]);
+  if (!(await count('experience'))) await ins('experience', [
+    { role: 'SIWES Trainee — Web Development', organization: 'SMB', start_date: 'September 2025', end_date: 'November 2025', description: 'Completed a three-month industrial training placement focused on web development fundamentals and basic CSS.' },
+    { role: 'B.Sc. Computer Science (In Progress)', organization: 'Nnamdi Azikiwe University (UNIZIK)', start_date: '2024', end_date: 'Present', description: 'Pursuing a degree in Computer Science.' },
+    { role: 'National Diploma (ND) — Computer Science', organization: 'Mater Dei Polytechnic', start_date: '2021', end_date: '2024', description: 'Completed a National Diploma in Computer Science.' },
+    { role: 'Independent Web Development Projects', organization: 'Personal development', start_date: '2024', end_date: 'Present', description: 'Building practical website and web application projects. Demonstration projects are clearly distinguished from commissioned client work.' }
+  ]);
   if (!(await count('biography'))) await db.query('INSERT INTO biography (id,headline,body,photo_url,cv_url,updated_at) VALUES ($1,$2,$3,$4,$5,$6)', [randomUUID(), 'Web Developer & Digital Content Creator', 'Computer Science student at Nnamdi Azikiwe University (UNIZIK), Nigeria, focused on web development, web applications and AI-assisted digital content production.', 'assets/images/profile.jpg', 'assets/files/Emmanuel_Anyaegbu_CV.pdf', t]);
   // Ensure article categories exist for the admin editor and public category filter.
   const articleCategories = [
