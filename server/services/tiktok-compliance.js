@@ -5,6 +5,9 @@ export function validateTikTokPublishOptions(creator, body = {}) {
   if (!privacyOptions.includes(body.privacy_level)) {
     throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
   }
+  if ((body.brand_organic === true || body.brand_content === true) && body.commercial_disclosure !== true) {
+    throw new HttpError(422, 'Enable the commercial content disclosure setting before choosing a disclosure.');
+  }
   if (body.commercial_disclosure === true && body.brand_organic !== true && body.brand_content !== true) {
     throw new HttpError(422, 'You need to indicate if your content promotes yourself, a third party, or both.');
   }
