@@ -39,6 +39,6 @@ test('TikTok article photo captions contain the article excerpt without external
   await social.enqueueArticle('article-1');
   const post = db.posts.get('tiktok');
   assert.equal(post.caption, 'A useful article excerpt');
-  assert.doesNotMatch(post.caption, /https?:\\/\\//i);
+  assert.equal(post.caption.includes('http'), false);
   assert.doesNotMatch(post.caption, /read the full article/i);
 });
