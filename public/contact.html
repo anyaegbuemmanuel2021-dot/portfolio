@@ -52,13 +52,13 @@
   </header>
 
   <main id="main-content">
-  <section class="page-hero bg-gradient-animated">
+  <section class="page-hero bg-gradient-animated" data-cms-page-section="hero-intro">
     <div class="noise-overlay"></div>
     <div class="parallax-blob parallax-blob--1"></div>
     <div class="container">
       <span class="section-label page-hero__label">Reach Out</span>
-      <h1 class="page-hero__heading">Get In <em style="color:var(--color-gold);font-style:normal">Touch</em></h1>
-      <p class="page-hero__sub">Open to opportunities, collaborations, and projects. I respond within 24 hours.</p>
+      <h1 class="page-hero__heading" data-cms-title>Get In <em style="color:var(--color-gold);font-style:normal">Touch</em></h1>
+      <p class="page-hero__sub" data-cms-body>Open to opportunities, collaborations, and projects. I respond within 24 hours.</p>
     </div>
   </section>
 
@@ -67,10 +67,10 @@
       <div class="contact-grid">
 
         <!-- Left: Info -->
-        <div data-reveal="slide-right">
+        <div data-reveal="slide-right" data-cms-page-section="contact-intro">
           <span class="section-label">Contact Info</span>
-          <h2 class="contact-info__heading">Let's build something <em style="font-style:normal;color:var(--color-gold)">together</em></h2>
-          <p class="contact-info__text" data-cms-setting="contact_intro">Whether you have a project idea, a job opportunity, or just want to say hi — my inbox is always open. Messages submitted here are securely saved to my website database and appear in my admin dashboard. You can then choose WhatsApp or email for an additional follow-up.</p>
+          <h2 class="contact-info__heading" data-cms-title>Let's build something <em style="font-style:normal;color:var(--color-gold)">together</em></h2>
+          <p class="contact-info__text" data-cms-body>Whether you have a project idea, a job opportunity, or just want to say hi — my inbox is always open. Messages submitted here are securely saved to my website database and appear in my admin dashboard. You can then choose WhatsApp or email for an additional follow-up.</p>
 
           <div class="contact-methods">
             <a href="https://wa.me/2347046947391" target="_blank" rel="noopener" class="contact-method">
@@ -322,6 +322,7 @@
       window.location.href = savedContact.emailUrl;
     });
   </script>
+
   <script src="/assets/js/theme.js?v=1"></script>
   <script src="/assets/js/emoji-icons.js" defer></script>
 </body>
