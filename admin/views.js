@@ -462,13 +462,24 @@ export function socialPostsView(view = 'overview') {
       const videoDurationField = h('div', {}, h('label', {}, 'Video duration (seconds)'), videoDuration, h('p', { class: 'help' }, 'TikTok allows up to ' + (tiktokCreator?.max_video_post_duration_sec || 'the creator-specific limit') + ' seconds for this account.'));
       mediaType.value = /\.(mp4|mov|webm)(?:$|\?)/i.test(media.value) ? 'video' : 'photo';
       const mediaPreview = h('img', { class: 'social-tiktok-media-preview', alt: (post.article_title || 'Article') + ' photo preview', loading: 'lazy' });
+      const videoPreview = h('video', { class: 'social-tiktok-media-preview', controls: true, playsinline: true, preload: 'metadata', 'aria-label': (post.article_title || 'Article') + ' video preview' });
       const syncMediaPreview = () => {
-        const show = mediaType.value === 'photo' && /^https:\/\//i.test(media.value);
-        mediaPreview.hidden = !show;
-        if (show && mediaPreview.src !== media.value) mediaPreview.src = media.value;
+        const hasPublicMediaUrl = /^https:\/\//i.test(media.value);
+        const showPhoto = mediaType.value === 'photo' && hasPublicMediaUrl;
+        const showVideo = mediaType.value === 'video' && hasPublicMediaUrl;
+        mediaPreview.hidden = !showPhoto;
+        videoPreview.hidden = !showVideo;
+        if (showPhoto && mediaPreview.getAttribute('src') !== media.value) mediaPreview.src = media.value;
+        if (showVideo && videoPreview.getAttribute('src') !== media.value) videoPreview.src = media.value;
+        if (!showVideo && videoPreview.hasAttribute('src')) {
+          videoPreview.pause();
+          videoPreview.removeAttribute('src');
+          videoPreview.load();
+        }
       };
       media.addEventListener('input', () => { syncMediaPreview(); syncTikTokControls(); });
       mediaPreview.addEventListener('error', () => { mediaPreview.hidden = true; });
+      videoPreview.addEventListener('error', () => { videoPreview.hidden = true; });
       syncMediaPreview();
       const allowComments = h('input', { type: 'checkbox', 'aria-label': 'Allow comments' });
       const allowDuet = h('input', { type: 'checkbox', 'aria-label': 'Allow Duet' });
@@ -595,7 +606,7 @@ export function socialPostsView(view = 'overview') {
         post.platform === 'tiktok' ? h('div', { class: 'social-tiktok-options' },
           h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Posting to ' + (tiktokCreator.creator_nickname || 'your TikTok account') + (tiktokCreator.creator_username ? ' (@' + tiktokCreator.creator_username + ')' : '') + (tiktokCreator.can_post === false ? '. This creator cannot publish right now; try again later.' : '') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
-          mediaType.value === 'photo' ? h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview) : null,
+          h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview, videoPreview),
           photoTitleField,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
           h('p', { class: 'help' }, "Cloudinary media is delivered through this portfolio's own domain. Verify the portfolio domain or URL prefix once in TikTok Developer → URL properties. For other media hosts, verify that exact host; TikTok does not follow redirects."),
