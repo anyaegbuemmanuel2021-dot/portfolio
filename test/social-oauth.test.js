@@ -604,6 +604,7 @@ test('TikTok refuses to reuse an old authorization when the configured app clien
     db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('old-client-token'));
     db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
     db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+    db.rows.set('social_oauth_tiktok_client_key_hash', createHash('sha256').update('previous-client-key').digest('hex'));
     const oauth = socialOAuthService(db, { security });
     const state = await oauth.status('tiktok');
     assert.equal(state.connected, false);
