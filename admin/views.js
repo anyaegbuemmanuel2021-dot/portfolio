@@ -133,13 +133,16 @@ async function generateArticleInstrumental(options = {}) {
     if (instruments.has('bass')) {
       addVoice(bar.bass, base, barSeconds * .86, .16, 'bass', -.18);
       addVoice(bar.bass + 12, base + barSeconds * .5, barSeconds * .42, .075, 'bass', .12);
+      if (style === 'afro-inspired') addVoice(bar.bass + 7, base + beat * 3, beat * 2.2, .105, 'bass', .2);
     }
     if (instruments.has('piano')) for (let step = 0; step < 8; step++) {
       const at = base + step * beat;
       const sparse = style === 'ambient' || style === 'minimal-piano';
       if (!sparse || step % 2 === 0) addVoice(bar.arp[step % 4] + (step > 3 ? 12 : 0), at, beat * 2.05, step % 2 ? .115 : .145, 'piano', step % 2 ? .24 : -.24);
-      if (step === 0 || (style !== 'ambient' && step === 4)) bar.chord.slice(0, 3).forEach((note, j) => addVoice(note, at, beat * 3.2, .055, 'piano', (j - 1) * .28));
-      if ((step === 2 || step === 6) && style !== 'minimal-piano') addVoice(bar.melody[step], at + .08, beat * 2.3, .105, 'piano', .12);
+      if (step === 0 || (style !== 'ambient' && step === 4) || (style === 'corporate' && step === 6)) bar.chord.slice(0, 3).forEach((note, j) => addVoice(note, at, beat * 3.2, .055, 'piano', (j - 1) * .28));
+      if (style === 'jazz' && (step === 3 || step === 7)) addVoice(bar.chord[3] + 12, at, beat * 2.1, .07, 'piano', .2);
+      if (style === 'afro-inspired' && (step === 3 || step === 7)) addVoice(bar.arp[(step + 1) % 4], at, beat * 1.25, .09, 'piano', .18);
+      if ((step === 2 || step === 6) && style !== 'minimal-piano') addVoice(bar.melody[step], at + .08, beat * 2.3, style === 'inspirational' ? .15 : .105, 'piano', .12);
     }
     if (instruments.has('strings') && index % 2 === 1 && style !== 'minimal-piano') [0, 2, 4, 6].forEach(step =>
       addVoice(bar.melody[step] + 12, base + step * beat + .12, beat * 1.9, .045, 'strings', .32));
@@ -203,18 +206,34 @@ function articleEditor(id) {
     });
     if (!choice) return null;
     if (!choice.instruments.length) throw new Error('Choose at least one instrument.');
-    toast('Generating your selected music style…', 'ok');
-    const blob = await generateArticleInstrumental(choice);
-    const uploaded = await api('POST', '/media/upload', blob, { raw: true, filename: 'article-music-' + choice.style + '-' + Date.now() + '.wav' });
     const input = f.el.querySelector('[name="music_url"]');
     if (!input) throw new Error('Background music field is unavailable. Reopen the article editor and try again.');
-    input.value = uploaded.data.url;
-    const previewUrl = URL.createObjectURL(blob);
-    const player = h('audio', { controls: true, src: previewUrl });
-    modal('Preview your generated music', h('div', {}, h('p', {}, choice.style.replace(/-/g, ' ') + ' · ' + choice.mood + ' · ' + choice.duration + ' seconds'), player,
-      h('p', { class: 'help' }, 'Listen before saving. This music is attached to the article draft; save or publish the article to keep the change.')));
-    toast('Music generated and attached. Preview it before saving the article.', 'ok');
-    return uploaded.data.url;
+    while (true) {
+      toast('Generating your selected music style…', 'ok');
+      const blob = await generateArticleInstrumental(choice);
+      const previewUrl = URL.createObjectURL(blob);
+      const player = h('audio', { controls: true, src: previewUrl });
+      const decision = await new Promise(resolve => {
+        let settled = false;
+        const finish = value => { if (settled) return; settled = true; preview.close(); resolve(value); };
+        const preview = modal('Preview your generated music', h('div', {},
+          h('p', {}, choice.style.replace(/-/g, ' ') + ' · ' + choice.mood + ' · ' + choice.duration + ' seconds'),
+          player,
+          h('p', { class: 'help' }, 'Nothing is attached or uploaded until you choose Use this music. You can generate another version if you do not like this one.'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn primary', type: 'button', onclick: () => finish('use') }, 'Use this music'),
+            h('button', { class: 'btn', type: 'button', onclick: () => finish('again') }, 'Generate another'),
+            h('button', { class: 'btn', type: 'button', onclick: () => finish('discard') }, 'Discard'))),
+          { onClose: () => { if (!settled) { settled = true; resolve('discard'); } } });
+      });
+      URL.revokeObjectURL(previewUrl);
+      if (decision === 'again') continue;
+      if (decision !== 'use') return null;
+      const uploaded = await api('POST', '/media/upload', blob, { raw: true, filename: 'article-music-' + choice.style + '-' + Date.now() + '.wav' });
+      input.value = uploaded.data.url;
+      toast('Selected music attached. Save the article to keep it.', 'ok');
+      return uploaded.data.url;
+    }
   }
   async function save(publishNow = false) {
     f.setErrors();
