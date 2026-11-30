@@ -372,10 +372,11 @@ test('TikTok Direct Post validates creator privacy and sends a photo only after 
   };
   try {
     const oauth = socialOAuthService(db, { security });
-    const result = await oauth.publish('tiktok', { caption: 'Direct photo', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', privacyLevel: 'SELF_ONLY', consent: true });
+    const result = await oauth.publish('tiktok', { caption: 'Direct photo', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', privacyLevel: 'SELF_ONLY', autoAddMusic: true, consent: true });
     assert.equal(calls[1].url.pathname, '/v2/post/publish/content/init/');
     assert.equal(calls[1].body.post_mode, 'DIRECT_POST');
     assert.equal(calls[1].body.post_info.privacy_level, 'SELF_ONLY');
+    assert.equal(calls[1].body.post_info.auto_add_music, true);
     assert.equal(result.mode, 'direct');
   } finally { globalThis.fetch = oldFetch; }
 });
