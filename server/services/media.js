@@ -240,7 +240,9 @@ export function sniff(b, name = '') { // validate by actual content (magic bytes
   if (b.length > 12 && b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return validateApngAnimation(b) ? 'png' : null;
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg'; if (b.slice(0, 4).toString() === 'GIF8') return validateGifAnimation(b) ? 'gif' : null;
   if (b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') return validateWebpAnimation(b) ? 'webp' : null; if (b.slice(0, 5).toString() === '%PDF-') return 'pdf';
-  if (b[0] === 0x50 && b[1] === 0x4b && /\.docx$/i.test(name)) return isDocxPackage(b) ? 'docx' : null;\n  if (b.length >= 44 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WAVE' && b.subarray(12, 16).toString() === 'fmt ' && b.readUInt32LE(16) === 16 && b.readUInt16LE(20) === 1 && [1, 2].includes(b.readUInt16LE(22)) && b.readUInt16LE(34) === 16 && b.subarray(36, 40).toString() === 'data' && b.readUInt32LE(40) === b.length - 44) return 'wav';\n  return null;
+  if (b[0] === 0x50 && b[1] === 0x4b && /\.docx$/i.test(name)) return isDocxPackage(b) ? 'docx' : null;
+  if (b.length >= 44 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WAVE' && b.subarray(12, 16).toString() === 'fmt ' && b.readUInt32LE(16) === 16 && b.readUInt16LE(20) === 1 && [1, 2].includes(b.readUInt16LE(22)) && b.readUInt16LE(34) === 16 && b.subarray(36, 40).toString() === 'data' && b.readUInt32LE(40) === b.length - 44) return 'wav';
+  return null;
 }
 export function validateImageDimensions(size) {
   const width = size?.width, height = size?.height;
