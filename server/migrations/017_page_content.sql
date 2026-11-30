@@ -1,3 +1,6 @@
+-- Extend the existing service catalogue with editable feature bullets.
+ALTER TABLE services ADD COLUMN IF NOT EXISTS tags TEXT;
+
 -- Database-backed content blocks for every public page.
 -- Existing tables and content are intentionally left untouched.
 CREATE TABLE IF NOT EXISTS page_content (
