@@ -549,3 +549,32 @@ test('TikTok API errors retain the provider code, log ID and HTTP status for dia
     );
   } finally { globalThis.fetch = oldFetch; }
 });
+
+test('TikTok unaudited Direct Post rejection explains the separate audit and client-key checks', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-audit-rejection-test-secret-2026' });
+  db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
+  db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+  db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/creator_info/query/')) return { ok: true, status: 200, json: async () => ({ data: { privacy_level_options: ['SELF_ONLY'] } }) };
+    return { ok: true, status: 200, json: async () => ({ data: {}, error: {
+      code: 'unaudited_client_can_only_post_to_private_accounts',
+      message: 'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/',
+      log_id: 'tiktok-direct-audit-log-456',
+    } }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    await assert.rejects(
+      () => oauth.publish('tiktok', { caption: 'Test', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', privacyLevel: 'SELF_ONLY', consent: true }),
+      error => error.providerCode === 'unaudited_client_can_only_post_to_private_accounts'
+        && error.providerLogId === 'tiktok-direct-audit-log-456'
+        && /Direct Post audit/i.test(error.message)
+        && /TIKTOK_CLIENT_KEY/i.test(error.message)
+        && /reconnect/i.test(error.message),
+    );
+  } finally { globalThis.fetch = oldFetch; }
+});
