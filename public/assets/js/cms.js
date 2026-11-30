@@ -346,6 +346,7 @@
   }
 
   async function init() {
+    removeFooterProjectDirectory();
     // Render Free may briefly restart or wake while a visitor is opening the site.
     // Retry transient API failures instead of silently leaving the static fallback forever.
     var endpoint = base + '/api/content';
