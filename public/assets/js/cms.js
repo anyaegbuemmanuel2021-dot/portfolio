@@ -5,6 +5,31 @@
   var $ = function (s, root) { return (root || document).querySelector(s); };
   var $$ = function (s, root) { return Array.prototype.slice.call((root || document).querySelectorAll(s)); };
   var text = function (el, value) { if (el && value != null && value !== '') el.textContent = String(value); };
+  // Update heading copy without discarding intentional <em> and <br> styling in the page shell.
+  function setCmsTitle(el, value) {
+    if (!el || value == null || value === '') return;
+    var nodes = [];
+    function collect(node) {
+      Array.prototype.forEach.call(node.childNodes, function (child) {
+        if (child.nodeType === 3 && child.nodeValue.trim()) nodes.push(child);
+        else if (child.nodeType === 1 && child.tagName !== 'BR') collect(child);
+      });
+    }
+    collect(el);
+    if (!nodes.length) { el.textContent = String(value); return; }
+    var words = String(value).trim().split(/\s+/).filter(Boolean);
+    var weights = nodes.map(function (node) { return Math.max(1, (node.nodeValue.trim().match(/\S+/g) || []).length); });
+    var total = weights.reduce(function (sum, weight) { return sum + weight; }, 0);
+    var offset = 0;
+    nodes.forEach(function (node, index) {
+      var count = index === nodes.length - 1 ? words.length - offset : Math.min(words.length - offset, Math.round(words.length * weights[index] / total));
+      var prefix = /^\s/.test(node.nodeValue) ? ' ' : '';
+      var suffix = /\s$/.test(node.nodeValue) ? ' ' : '';
+      node.nodeValue = prefix + words.slice(offset, offset + count).join(' ') + suffix;
+      offset += count;
+    });
+  }
+
   var safeCopy = function (value) { return String(value == null ? '' : value); };
   var safeUrl = function (value) { try { var u = new URL(String(value || ''), location.href); return /^(https?:|mailto:|tel:)$/.test(u.protocol) ? u.href : '#'; } catch (_) { return '#'; } };
   var esc = function (value) { return String(value || '').replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]); }); };
@@ -284,7 +309,7 @@
       var root = $('[data-cms-page-section="' + key + '"]');
       if (!root) return;
       var heading = root.matches('[data-cms-title]') ? root : $('[data-cms-title]', root);
-      text(heading, block.title);
+      setCmsTitle(heading, block.title);
       var body = root.matches('[data-cms-body]') ? root : $('[data-cms-body]', root);
       if (body && block.body != null) { if (block.body_html) body.innerHTML = block.body_html; else { body.textContent = String(block.body); body.style.whiteSpace = 'pre-line'; } }
       var extra = {};
