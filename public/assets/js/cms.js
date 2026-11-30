@@ -329,6 +329,22 @@
     });
 
   }
+  // Remove the redundant project-directory block that appears after the footer
+  // on project detail and services pages. The real Projects page and its cards remain intact.
+  function removeFooterProjectDirectory() {
+    var path = location.pathname.toLowerCase();
+    var page = (document.body && document.body.getAttribute('data-page') || '').toLowerCase();
+    var isTargetPage = page === 'services' || page === 'projects' || /\\/projects\\//.test(path) || /\\/services(?:\\.html)?$/.test(path);
+    if (!isTargetPage) return;
+    var headingText = 'explore individual project case studies';
+    $('h1,h2,h3,h4').forEach(function (heading) {
+      if (String(heading.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase() !== headingText) return;
+      var block = heading.closest('section');
+      if (!block) block = heading.parentElement;
+      if (block) block.remove();
+    });
+  }
+
   async function init() {
     // Render Free may briefly restart or wake while a visitor is opening the site.
     // Retry transient API failures instead of silently leaving the static fallback forever.
@@ -345,6 +361,7 @@
         var payload = await response.json();
         if (!payload || !payload.data) throw new Error('Portfolio content response was incomplete');
         apply(payload.data);
+        removeFooterProjectDirectory();
         return;
       } catch (error) {
         lastError = error;
