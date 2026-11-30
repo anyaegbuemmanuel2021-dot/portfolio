@@ -273,6 +273,31 @@
     document.dispatchEvent(new CustomEvent('projects:updated'));
     renderServices(data.services || []); renderHomeServices(data.services || []); renderServiceOptions(data.services || []); renderSkills(data.skills || []); renderExperience(data.experience || []); renderSocial(data.social_links || [], data.settings || {}); renderNavigation(data.navigation || []);
     (data.homepage_sections || []).forEach(function (section) { var root = $('[data-cms-section="' + String(section.key).replace(/[^a-z0-9_-]/gi, '') + '"]'); if (!root) return; var heading = $('[data-cms-title]', root); var body = $('[data-cms-body]', root); text(heading, safeCopy(section.title)); text(body, safeCopy(section.body)); });
+    // Page-specific blocks are database-managed and only replace explicitly marked sections.
+    var pageKey = (document.body && document.body.getAttribute('data-page')) || location.pathname.split('/').pop().replace(/\\.html$/i, '') || 'home';
+    if (pageKey === 'index') pageKey = 'home';
+    (data.page_content || []).filter(function (block) { return block.page_key === pageKey; }).forEach(function (block) {
+      var key = String(block.section_key || '').replace(/[^a-z0-9_-]/gi, '');
+      if (!key) return;
+      var root = $('[data-cms-page-section="' + key + '"]');
+      if (!root) return;
+      text($('[data-cms-title]', root), block.title);
+      var body = $('[data-cms-body]', root);
+      if (body && block.body != null) { body.textContent = String(block.body); body.style.whiteSpace = 'pre-line'; }
+      var extra = {};
+      try { extra = block.data ? JSON.parse(block.data) : {}; } catch (_) { extra = {}; }
+      if (!extra || typeof extra !== 'object' || Array.isArray(extra)) extra = {};
+      if (extra.button_text) {
+        var button = $('[data-cms-button]', root);
+        if (button) { button.textContent = String(extra.button_text); if (extra.button_url) { var href = safeUrl(extra.button_url); if (href !== '#') button.href = href; } }
+      }
+      if (extra.image_url) {
+        var image = $('[data-cms-image]', root);
+        if (image) { var src = safeUrl(extra.image_url); if (src !== '#') { image.src = src; if (extra.image_alt) image.alt = String(extra.image_alt); } }
+      }
+      if (block.seo_title) document.title = String(block.seo_title);
+      if (block.seo_description) $('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_description)); });
+    });
     var settings = data.settings || {}; if (settings.site_title) document.title = safeCopy(settings.site_title); applySettings(settings); renderTestimonials(data.testimonials || []);
   }
   async function init() {
@@ -297,7 +322,13 @@
         if (attempt < 2) await new Promise(function (resolve) { setTimeout(resolve, 700 * (attempt + 1)); });
       }
     }
-    console.warn('Portfolio content could not be refreshed; keeping the static page fallback.', lastError);
+    console.error('Portfolio content could not be refreshed. The visible page may contain outdated content.', lastError);
+    var notice = document.createElement('div');
+    notice.setAttribute('role', 'alert');
+    notice.className = 'cms-load-error';
+    notice.textContent = 'Live website content could not be loaded. Some information on this page may be out of date. Please refresh shortly.';
+    var main = $('main') || $('[role="main"]') || document.body;
+    if (main && main.parentNode) main.parentNode.insertBefore(notice, main);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
