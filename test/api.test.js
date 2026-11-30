@@ -645,7 +645,7 @@ test('page content records are managed by admins and exposed only when published
     page_key: 'about',
     section_key: 'database-migration-test',
     title: 'Database-managed heading',
-    body: 'Database-managed body text.',
+    body: '<script>alert(1)</script>\n\n**Database-managed body text.**',
     data: JSON.stringify({ button_text: 'Learn more', button_url: '/projects.html' }),
     sort_order: 999,
     is_published: true
@@ -658,6 +658,9 @@ test('page content records are managed by admins and exposed only when published
     assert.ok(block);
     assert.equal(block.page_key, 'about');
     assert.equal(block.title, 'Database-managed heading');
+    assert.ok(block.body_html.includes('&lt;script&gt;'));
+    assert.equal(block.body_html.includes('<script>'), false);
+    assert.ok(block.body_html.includes('<strong>Database-managed body text.</strong>'));
     const hidden = await api('PUT', '/api/admin/page_content/' + id, { is_published: false });
     assert.equal(hidden.s, 200);
     const refreshed = await api('GET', '/api/content', null, { auth: false });
