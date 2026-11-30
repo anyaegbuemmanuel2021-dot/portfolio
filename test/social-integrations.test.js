@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { socialService } from '../server/services/social.js';
 
+test('TikTok provider 4xx errors remain actionable API errors instead of generic server errors', async () => {
+  const { socialPublishFailureStatus } = await import('../server/routes/social-integrations.js');
+  assert.equal(socialPublishFailureStatus({ providerHttpStatus: 403 }), 403);
+  assert.equal(socialPublishFailureStatus({ providerHttpStatus: 429 }), 429);
+  assert.equal(socialPublishFailureStatus({ providerHttpStatus: 503 }), 502);
+  assert.equal(socialPublishFailureStatus(new Error('unexpected failure')), 502);
+});
+
 test('social integration inventory includes Facebook, Instagram, LinkedIn, X and TikTok', async () => {
   const linkedin = { status: async () => ({ connected: false, configured: false }) };
   const social = socialService({ query: async () => ({ rows: [] }) }, { linkedin });
@@ -27,7 +35,6 @@ test('social integrations never report a connection merely because legacy static
   }
 });
 
-
 test('social connection inventory degrades gracefully when a provider status lookup times out', async () => {
   const linkedin = { status: async () => { throw new Error('database connection timeout'); } };
   const oauth = { status: async platform => {
@@ -49,7 +56,6 @@ test('social summary remains available when LinkedIn status lookup times out', a
   assert.equal(summary.linkedin.unavailable, true);
   assert.equal(summary.automatic_delivery, false);
 });
-
 
 test('social calendar combines scheduled article dates with actual platform post outcomes and counts unscheduled drafts', async () => {
   const db = { query: async (sql) => {
@@ -74,7 +80,6 @@ test('social calendar combines scheduled article dates with actual platform post
   assert.equal(result.unscheduled_count, 4);
 });
 
-
 test('TikTok Cloudinary assets are served from the verified portfolio origin', async () => {
   const { tiktokMediaDeliveryUrl } = await import('../server/routes/social-integrations.js');
   const result = tiktokMediaDeliveryUrl(
@@ -96,7 +101,6 @@ test('TikTok leaves non-Cloudinary media URLs unchanged and rejects a mismatched
     /Cloudinary asset does not match/,
   );
 });
-
 
 test('TikTok Direct Post enforces commercial disclosure, privacy and creator video duration', async () => {
   const { validateTikTokPublishOptions } = await import('../server/services/tiktok-compliance.js');
@@ -124,7 +128,6 @@ test('TikTok Direct Post enforces commercial disclosure, privacy and creator vid
   );
   assert.equal(validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'video', video_duration_sec: 60 }), true);
 });
-
 
 test('TikTok Direct Post refuses to start when creator_info says the creator cannot post now', async () => {
   const { validateTikTokPublishOptions } = await import('../server/services/tiktok-compliance.js');
