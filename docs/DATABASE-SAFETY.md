@@ -30,19 +30,17 @@ not reset, recreate, truncate or reseed existing production data.
 ## Backup policy
 
 The repository includes `scripts/backup-postgres.sh`, `scripts/restore-postgres.sh`
-and `.github/workflows/database-backup.yml` (scheduled daily at 02:30 UTC and
-available for manual runs). The workflow runs only when all required repository
-secrets are configured; otherwise it is skipped.
+and `.github/workflows/backup-postgres.yml` (scheduled daily at 02:30 UTC and
+available for manual runs). The workflow fails clearly when required repository
+secrets are missing; a green run therefore requires the backup steps to complete.
 
 - Create an encrypted PostgreSQL custom-format backup before every production
   schema migration or bulk data change. The daily workflow is an additional safety
   net, not a replacement for the pre-migration backup.
 - Configure these GitHub Actions repository secrets for the scheduled workflow:
-  `DATABASE_URL` (direct PostgreSQL URL), `BACKUP_ENCRYPTION_PASSPHRASE`,
-  `DBRIJ_BACKUP_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
-  Optional variables `DBRIJ_S3_ENDPOINT` and `DBRIJ_S3_REGION` use script defaults
-  when omitted. Never commit secrets or dump files. The workflow's skipped status
-  means the required secrets are not all configured; it does not mean a backup ran.
+  `NEON_BACKUP_DATABASE_URL` (direct PostgreSQL URL), `BACKUP_ENCRYPTION_PASSPHRASE`,
+  `DBRIJ_BACKUP_BUCKET`, `DBRIJ_BACKUP_KEY_ID` and `DBRIJ_BACKUP_KEY_SECRET`.
+  The workflow sets the Dbrij endpoint and region explicitly. Never commit secrets or dump files. A failed preflight means secrets need configuration; it never reports a skipped backup as successful.
 - The backup script checks that the dump can be listed, encrypts it with AES-256,
   uploads it to the private bucket and checks the uploaded object's size and
   integrity sidecar objects. Keep the encryption passphrase separately from the
