@@ -29,14 +29,20 @@ not reset, recreate, truncate or reseed existing production data.
 
 ## Backup policy
 
-The repository includes `scripts/backup-postgres.sh` and
-`scripts/restore-postgres.sh`.
+The repository includes `scripts/backup-postgres.sh`, `scripts/restore-postgres.sh`
+and `.github/workflows/database-backup.yml` (scheduled daily at 02:30 UTC and
+available for manual runs). The workflow runs only when all required repository
+secrets are configured; otherwise it is skipped.
 
 - Create an encrypted PostgreSQL custom-format backup before every production
-  schema migration or bulk data change.
-- Run the backup from a trusted machine with the direct database URL, Dbrij S3
-  credentials and a strong `BACKUP_ENCRYPTION_PASSPHRASE` supplied through a
-  secret manager/environment variables. Never commit secrets or dump files.
+  schema migration or bulk data change. The daily workflow is an additional safety
+  net, not a replacement for the pre-migration backup.
+- Configure these GitHub Actions repository secrets for the scheduled workflow:
+  `DATABASE_URL` (direct PostgreSQL URL), `BACKUP_ENCRYPTION_PASSPHRASE`,
+  `DBRIJ_BACKUP_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+  Optional variables `DBRIJ_S3_ENDPOINT` and `DBRIJ_S3_REGION` use script defaults
+  when omitted. Never commit secrets or dump files. The workflow's skipped status
+  means the required secrets are not all configured; it does not mean a backup ran.
 - The backup script checks that the dump can be listed, encrypts it with AES-256,
   uploads it to the private bucket and checks the uploaded object's size and
   integrity sidecar objects. Keep the encryption passphrase separately from the
