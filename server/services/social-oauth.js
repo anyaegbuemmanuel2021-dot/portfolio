@@ -295,7 +295,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const isExpired = Boolean(expires && new Date(expires).getTime() <= Date.now());
     const savedTikTokClientKeyHash = provider === 'tiktok' ? await get('tiktok', 'client_key_hash') : null;
     const currentTikTokClientKeyHash = provider === 'tiktok' ? tiktokClientKeyHash(process.env.TIKTOK_CLIENT_KEY) : null;
-    const tiktokReconnectRequired = provider === 'tiktok' && Boolean(token) && (!savedTikTokClientKeyHash || !currentTikTokClientKeyHash || savedTikTokClientKeyHash !== currentTikTokClientKeyHash);
+    const tiktokReconnectRequired = provider === 'tiktok' && Boolean(token) && Boolean(savedTikTokClientKeyHash && currentTikTokClientKeyHash && savedTikTokClientKeyHash !== currentTikTokClientKeyHash);
     if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider) && !tiktokReconnectRequired) {
       try { await accessToken(provider); return status(provider, true); } catch { /* Keep the expired state visible; reconnect remains available. */ }
     }
@@ -318,7 +318,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     if (!encrypted) throw new HttpError(409, provider + ' is not connected. Connect the account first.');
     if (provider === 'tiktok') {
       const [savedClientKeyHash, currentClientKeyHash] = await Promise.all([get('tiktok', 'client_key_hash'), Promise.resolve(tiktokClientKeyHash(process.env.TIKTOK_CLIENT_KEY))]);
-      if (!savedClientKeyHash || !currentClientKeyHash || savedClientKeyHash !== currentClientKeyHash) {
+      if (savedClientKeyHash && currentClientKeyHash && savedClientKeyHash !== currentClientKeyHash) {
         throw new HttpError(409, tiktokClientKeyReconnectMessage);
       }
     }
