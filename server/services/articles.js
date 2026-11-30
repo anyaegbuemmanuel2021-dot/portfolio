@@ -59,7 +59,7 @@ export function articleService(db, { syncUsage, onPublished = async () => {} }) 
       // Duplicate checks, slug allocation and insert/update share one transaction.
       let slug;
       const publishedAt = status === 'published' ? (existing?.published_at || (d.publish_at && new Date(d.publish_at) < new Date() ? d.publish_at : t)) : status === 'scheduled' ? d.publish_at : null;
-      const f = { title: d.title, author_name: DEFAULT_ARTICLE_AUTHOR, slug, excerpt: d.excerpt || null, content_md: d.content_md || '', content_html: html, featured_image_url: d.featured_image_url || null, category_id: d.category_id || null, seo_title: d.seo_title || null, seo_description: d.seo_description || null, canonical_url: d.canonical_url || null, status, publish_at: status === 'scheduled' ? d.publish_at : null, published_at: publishedAt };
+      const f = { title: d.title, author_name: DEFAULT_ARTICLE_AUTHOR, slug, excerpt: d.excerpt || null, content_md: d.content_md || '', content_html: html, featured_image_url: d.featured_image_url || null, category_id: d.category_id || null, seo_title: d.seo_title || null, seo_description: d.seo_description || null, canonical_url: d.canonical_url || null, music_url: d.music_url || null, status, publish_at: status === 'scheduled' ? d.publish_at : null, published_at: publishedAt };
       const aid = id || randomUUID();
       await db.tx(async tx => {
         if (tx.dialect === 'postgres') await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['article-title:' + String(d.title || '').trim().toLowerCase()]);
@@ -77,7 +77,7 @@ export function articleService(db, { syncUsage, onPublished = async () => {} }) 
         await setTags(aid, d.tags, tx);
         await tx.query('DELETE FROM article_revisions WHERE article_id = $1 AND id NOT IN (SELECT id FROM article_revisions WHERE article_id = $1 ORDER BY created_at DESC LIMIT 30)', [aid]);
       });
-      await syncUsage('article', aid, [f.featured_image_url, ...imgsIn(d.content_md)]);
+      await syncUsage('article', aid, [f.featured_image_url, f.music_url, ...imgsIn(d.content_md)]);
       const saved = await svc.getAdmin(aid);
       if (saved.status === 'published' && existing?.status !== 'published') await notifyPublished(aid);
       return saved;
