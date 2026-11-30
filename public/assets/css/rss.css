@@ -6,3 +6,5 @@
 .external-feed__status{grid-column:1/-1;color:var(--text-muted);font-size:.9rem;line-height:1.55}
 .external-feed__card:focus-within{border-color:var(--color-gold)}
 @media(max-width:560px){.articles-rss-cta{align-items:flex-start;flex-direction:column}.articles-rss-cta__link{width:100%}}
+
+.articles-rss-cta__link{font-family:inherit;background:transparent;cursor:pointer}.articles-rss-cta__link:focus-visible{outline:2px solid var(--color-gold);outline-offset:3px}.articles-rss-cta__help{margin-top:.45rem!important;font-size:.86rem}.articles-rss-cta__status{margin-top:.4rem!important;font-size:.82rem;overflow-wrap:anywhere}

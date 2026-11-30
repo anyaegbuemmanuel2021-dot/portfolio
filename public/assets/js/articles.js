@@ -21,6 +21,36 @@
     load();
   }
 
+  var rssCopyButton = $('#copyRssFeed');
+  if (rssCopyButton) {
+    var rssCopyStatus = $('#rssCopyStatus');
+    var rssFeedUrl = new URL('/feed.xml', window.location.origin).href;
+    async function copyRssFeedUrl() {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(rssFeedUrl);
+        } else {
+          var field = document.createElement('textarea');
+          field.value = rssFeedUrl;
+          field.setAttribute('readonly', '');
+          field.style.position = 'fixed';
+          field.style.opacity = '0';
+          document.body.appendChild(field);
+          field.select();
+          var copied = document.execCommand('copy');
+          field.remove();
+          if (!copied) throw new Error('Clipboard access is unavailable');
+        }
+        rssCopyButton.textContent = 'RSS URL copied';
+        if (rssCopyStatus) rssCopyStatus.textContent = 'Feed address copied. Paste it into Feedly, Inoreader, or your preferred RSS reader: ' + rssFeedUrl;
+      } catch (error) {
+        if (rssCopyStatus) rssCopyStatus.textContent = 'Copy the feed address below into your RSS reader.';
+        window.prompt('Copy this RSS feed address into your RSS reader:', rssFeedUrl);
+      }
+    }
+    rssCopyButton.addEventListener('click', copyRssFeedUrl);
+  }
+
   var list = $('#articleList');
   if (list) {
     var state = { page: 1, q: '', category: '' };
