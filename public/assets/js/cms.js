@@ -203,7 +203,7 @@
       $$(selector).forEach(function (el) {
         if (settings[key] == null || settings[key] === '') return;
         if (key === 'project_count' && !/^\\d{1,4}$/.test(String(settings[key]))) return;
-        text(el, safeCopy(settings[key]));
+        text(el, key === 'project_count' ? String(Number(settings[key])) + '+' : safeCopy(settings[key]));
         if (el.tagName === 'A') {
           if (key === 'contact_email') el.href = 'mailto:' + String(settings[key]).trim();
           else if (key === 'contact_phone') el.href = 'tel:' + String(settings[key]).replace(/[^+\d]/g, '');
