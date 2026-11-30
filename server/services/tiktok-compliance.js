@@ -1,6 +1,9 @@
 import { HttpError } from '../lib/validate.js';
 
 export function validateTikTokPublishOptions(creator, body = {}) {
+  if (creator?.can_post === false) {
+    throw new HttpError(409, 'This TikTok creator cannot publish right now. Please try again later.');
+  }
   const privacyOptions = Array.isArray(creator?.privacy_level_options) ? creator.privacy_level_options : [];
   if (!privacyOptions.includes(body.privacy_level)) {
     throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
