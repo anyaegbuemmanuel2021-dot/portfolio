@@ -1,6 +1,11 @@
 import { HttpError } from '../lib/validate.js';
 import { config } from '../config.js';
 
+const isCloudinaryAssetPath = (pathname, cloudName) => {
+  const parts = String(pathname || '').split('/');
+  return parts[1] === cloudName && ['image', 'video'].includes(parts[2]) && parts[3] === 'upload' && parts.length > 4;
+};
+
 export function tiktokMediaDeliveryUrl(mediaUrl, postId, { siteUrl = config.siteUrl, cloudName = config.storage.cloudinary.cloudName } = {}) {
   let media;
   try { media = new URL(String(mediaUrl || '')); } catch { throw new HttpError(422, 'TikTok media must use a valid public HTTPS URL.'); }
