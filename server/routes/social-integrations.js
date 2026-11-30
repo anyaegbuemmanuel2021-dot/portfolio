@@ -159,6 +159,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
         linkUrl: row.link_url,
         privacyLevel: ctx.body?.privacy_level,
         mediaType: ctx.body?.media_type,
+        autoAddMusic: ctx.body?.auto_add_music === true,
         allowComments: ctx.body?.allow_comments === true,
         allowDuet: ctx.body?.allow_duet === true,
         allowStitch: ctx.body?.allow_stitch === true,
