@@ -103,6 +103,10 @@ test('TikTok Direct Post enforces commercial disclosure, privacy and creator vid
   const creator = { privacy_level_options: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], max_video_post_duration_sec: 60 };
   assert.equal(validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'photo' }), true);
   assert.throws(
+    () => validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'photo', brand_organic: true }),
+    /Enable the commercial content disclosure setting/,
+  );
+  assert.throws(
     () => validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'photo', commercial_disclosure: true }),
     /indicate if your content promotes/,
   );
