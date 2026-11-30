@@ -274,7 +274,7 @@
     renderServices(data.services || []); renderHomeServices(data.services || []); renderServiceOptions(data.services || []); renderSkills(data.skills || []); renderExperience(data.experience || []); renderSocial(data.social_links || [], data.settings || {}); renderNavigation(data.navigation || []);
     (data.homepage_sections || []).forEach(function (section) { var root = $('[data-cms-section="' + String(section.key).replace(/[^a-z0-9_-]/gi, '') + '"]'); if (!root) return; var heading = $('[data-cms-title]', root); var body = $('[data-cms-body]', root); text(heading, safeCopy(section.title)); text(body, safeCopy(section.body)); });
     // Page-specific blocks are database-managed and only replace explicitly marked sections.
-    var pageKey = (document.body && document.body.getAttribute('data-page')) || location.pathname.split('/').pop().replace(/\\.html$/i, '') || 'home';
+    var pageKey = (document.body && document.body.getAttribute('data-page')) || location.pathname.split('/').pop().replace(/\.html$/i, '') || 'home';
     if (pageKey === 'index') pageKey = 'home';
     (data.page_content || []).filter(function (block) { return block.page_key === pageKey; }).forEach(function (block) {
       var key = String(block.section_key || '').replace(/[^a-z0-9_-]/gi, '');
