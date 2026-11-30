@@ -48,6 +48,12 @@ export function validateInstagramApiOrigin(value) {
   }
   return target.origin;
 }
+const cleanTikTokCopy = value => String(value || '')
+  .replace(/\\b(?:read|view)\\s+(?:the\\s+)?full\\s+article\\b\\s*:?/gi, ' ')
+  .replace(/\\b(?:read|view)\\s+more\\b\\s*:?/gi, ' ')
+  .replace(/https?:\\/\\/[^\\s<>()]+/gi, ' ')
+  .replace(/\\bwww\\.[^\\s<>()]+/gi, ' ')
+  .replace(/\\s+/g, ' ').trim();
 const validMedia = value => {
   if (!value) return null;
   let url; try { url = new URL(String(value)); } catch { throw new HttpError(422, 'Media URL must be a public HTTPS URL'); }
@@ -384,8 +390,8 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         const allowedPrivacy = Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options : [];
         if (!privacyLevel || !allowedPrivacy.includes(privacyLevel)) throw new HttpError(422, 'Choose one of the privacy options returned by TikTok before publishing.');
         const postInfo = isPhoto
-          ? { title: String(title || text).trim().slice(0, 90), description: String(description || text).trim().slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true }
-          : { title: text.slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true, is_aigc: isAigc === true };
+          ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true }
+          : { title: cleanTikTokCopy(text).slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true, is_aigc: isAigc === true };
         const endpoint = isPhoto
           ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
           : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
@@ -396,7 +402,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
         return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
       }
-      const postInfo = isPhoto ? { title: String(title || text).trim().slice(0, 90), description: String(description || text).trim().slice(0, 4000) } : { title: String(title || text).trim().slice(0, 2200) };
+      const postInfo = isPhoto ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000) } : { title: cleanTikTokCopy(title || text).slice(0, 2200) };
       const endpoint = isPhoto
         ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
         : 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/';
