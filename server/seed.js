@@ -460,11 +460,11 @@ Requests are normally reviewed within 30 days after identity or account control 
 [anyaegbuemmanuel2021@gmail.com](mailto:anyaegbuemmanuel2021@gmail.com)  
 Enugu, Nigeria` }
   ];
-  for (const block of pageContentDefaults) {
+  for (const [pageContentOrder, block] of pageContentDefaults.entries()) {
     const exists = (await db.query('SELECT 1 AS x FROM page_content WHERE page_key = $1 AND section_key = $2', [block.page_key, block.section_key])).rows.length;
     if (!exists) await db.query(
       'INSERT INTO page_content (id,page_key,section_key,title,body,data,seo_title,seo_description,canonical_url,sort_order,is_published,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE,$11,$11)',
-      [randomUUID(), block.page_key, block.section_key, block.title, block.body, null, block.seo_title || null, block.seo_description || null, block.canonical_url || null, 0, t]
+      [randomUUID(), block.page_key, block.section_key, block.title, block.body, null, block.seo_title || null, block.seo_description || null, block.canonical_url || null, pageContentOrder, t]
     );
   }
 
