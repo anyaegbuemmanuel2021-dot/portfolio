@@ -17,14 +17,14 @@
     }
     collect(el);
     if (!nodes.length) { el.textContent = String(value); return; }
-    var words = String(value).trim().split(/\\s+/).filter(Boolean);
-    var weights = nodes.map(function (node) { return Math.max(1, (node.nodeValue.trim().match(/\\S+/g) || []).length); });
+    var words = String(value).trim().split(/\s+/).filter(Boolean);
+    var weights = nodes.map(function (node) { return Math.max(1, (node.nodeValue.trim().match(/\S+/g) || []).length); });
     var total = weights.reduce(function (sum, weight) { return sum + weight; }, 0);
     var offset = 0;
     nodes.forEach(function (node, index) {
       var count = index === nodes.length - 1 ? words.length - offset : Math.min(words.length - offset, Math.round(words.length * weights[index] / total));
-      var prefix = /^\\s/.test(node.nodeValue) ? ' ' : '';
-      var suffix = /\\s$/.test(node.nodeValue) ? ' ' : '';
+      var prefix = /^\s/.test(node.nodeValue) ? ' ' : '';
+      var suffix = /\s$/.test(node.nodeValue) ? ' ' : '';
       node.nodeValue = prefix + words.slice(offset, offset + count).join(' ') + suffix;
       offset += count;
     });
