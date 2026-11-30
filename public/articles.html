@@ -55,10 +55,10 @@
     </div>
   </header>
 
-  <section class="page-hero bg-gradient-animated">
+  <section class="page-hero bg-gradient-animated" data-cms-page-section="hero">
     <div class="container">
       <span class="section-label page-hero__label">Writing</span>
-      <h1 class="page-hero__heading"><em style="color:var(--color-gold);font-style:normal">Articles</em></h1>
+      <h1 class="page-hero__heading" data-cms-title><em style="color:var(--color-gold);font-style:normal">Articles</em></h1>
     </div>
   </section>
   <main class="section articles-main"><div class="container articles-layout articles-page-layout">
@@ -71,9 +71,9 @@
       </div>
       <div id="articleList" class="article-grid" aria-live="polite"></div>
       <div id="pager" class="pager"></div>
-      <section class="articles-rss-cta" aria-label="Subscribe to portfolio articles"><div><span class="section-label">Follow my writing</span><p>Get new public articles in your RSS reader as soon as they are published.</p><p class="articles-rss-cta__help">Copy this address into Feedly, Inoreader, or another RSS reader to follow new articles.</p><p class="articles-rss-cta__status" id="rssCopyStatus" role="status" aria-live="polite"></p></div><button class="articles-rss-cta__link" id="copyRssFeed" type="button" aria-label="Copy the RSS feed address"><i class="fa-solid fa-rss" aria-hidden="true"></i> Copy RSS feed URL</button></section>
+      <section class="articles-rss-cta" aria-label="Subscribe to portfolio articles" data-cms-page-section="rss-intro"><div><span class="section-label" data-cms-title>Follow my writing</span><div data-cms-body><p>Get new public articles in your RSS reader as soon as they are published.</p><p class="articles-rss-cta__help">Copy this address into Feedly, Inoreader, or another RSS reader to follow new articles.</p></div><p class="articles-rss-cta__status" id="rssCopyStatus" role="status" aria-live="polite"></p></div><button class="articles-rss-cta__link" id="copyRssFeed" type="button" aria-label="Copy the RSS feed address"><i class="fa-solid fa-rss" aria-hidden="true"></i> Copy RSS feed URL</button></section>
       <section class="external-feed" aria-labelledby="external-feed-title">
-        <div class="external-feed__heading"><div><span class="section-label">Across the web</span><h2 id="external-feed-title">More from the tech community</h2><p>Selected articles from independent technology publications. This section is separate from my own writing.</p></div></div>
+        <div class="external-feed__heading" data-cms-page-section="external-feed"><div><span class="section-label">Across the web</span><h2 id="external-feed-title" data-cms-title>More from the tech community</h2><p data-cms-body>Selected articles from independent technology publications. This section is separate from my own writing.</p></div></div>
         <div id="externalFeedList" class="external-feed__grid" aria-live="polite"><p class="article-card__excerpt">Loading external articles…</p></div>
       </section>
     </div>
