@@ -17,6 +17,16 @@ export async function seed(db) {
   const ins = async (table, rows) => { for (const [i, r] of rows.entries()) { const row = { id: randomUUID(), ...r, sort_order: i, is_published: true, created_at: t, updated_at: t }; const k = Object.keys(row); await db.query(`INSERT INTO ${table} (${k.join(',')}) VALUES (${k.map((_, j) => '$' + (j + 1)).join(',')})`, k.map(c => row[c])); } };
   const serviceDefaults = [['Web Development', 'website-development', 'Responsive websites, business sites and web applications', 'fa-solid fa-code'], ['Web Application Development', 'web-application-development', 'Interactive applications and full-stack project builds', 'fa-solid fa-layer-group'], ['Website Deployment & Maintenance', 'website-deployment', 'Website launches, updates, reliability and performance', 'fa-solid fa-rocket'], ['Search Engine Optimisation', 'basic-seo-performance', 'Technical SEO foundations and on-page improvements', 'fa-solid fa-magnifying-glass-chart'], ['Social Media Management', 'social-media-management', 'Social content planning, publishing and page management', 'fa-solid fa-share-nodes'], ['AI-Assisted Video & Content Creation', 'digital-content-production', 'Promotional videos and digital content for brands', 'fa-solid fa-video'], ['Digital Advertising', 'digital-advertising', 'Campaign creative, setup support and performance review', 'fa-solid fa-bullhorn']];
   for (const [title, slug, summary, icon] of serviceDefaults) if (await missing('services', 'slug', slug)) await db.query('INSERT INTO services (id,title,slug,summary,icon,sort_order,is_published,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,TRUE,$7,$7)', [randomUUID(), title, slug, summary, icon, await count('services'), t]);
+  const serviceFeatureDefaults = [
+    ['website-development', 'Responsive business websites and landing pages,Portfolio and organisation websites,Clear page structure and practical functionality'],
+    ['web-application-development', 'Interactive interfaces and application workflows,API and third-party service integration,Web application functionality and integrations'],
+    ['website-deployment', 'Website deployment and domain connection,Content and website updates,Performance checks and maintenance support'],
+    ['basic-seo-performance', 'Technical SEO foundations,Page titles and descriptions,Website performance and indexing checks'],
+    ['social-media-management', 'Content planning and publishing calendars,Captions carousels and branded graphics,Audience engagement and performance review'],
+    ['digital-content-production', 'AI-assisted promotional videos,Short-form social media content,Branded digital content'],
+    ['digital-advertising', 'Campaign setup support,Creative direction and ad copy,Performance review and optimization']
+  ];
+  for (const [slug, tags] of serviceFeatureDefaults) await db.query("UPDATE services SET tags = $1, updated_at = $2 WHERE slug = $3 AND (tags IS NULL OR tags = '')", [tags, t, slug]);
   if (!(await count('projects'))) await ins('projects', [["Nneka's Kitchen — Restaurant Site", 'restaurant', 'projects/restaurant/index.html', 'Restaurant'], ['PixelForge — Digital Agency Landing Page', 'agency', 'projects/agency/index.html', 'Agency'], ['TechNaija — Tech Blog Homepage', 'blog', 'projects/blog/index.html', 'Blog'], ['StyleBox NG — Fashion E-Commerce Store', 'shop', 'projects/shop/index.html', 'E-commerce'], ['Wedding Invitation — Chidi & Amaka', 'event', 'projects/event/index.html', 'Event'], ['CalcKit — Multi-Tool Calculator App', 'calculator', 'projects/calculator/index.html', 'App']].map(([title, slug, url, category]) => ({ title, slug, url, category, is_featured: false })));
 
   // Add the five independently developed GitHub projects without overwriting admin edits.
@@ -38,6 +48,28 @@ export async function seed(db) {
   }
   if (!(await count('navigation_items'))) await ins('navigation_items', [['Home', 'index.html'], ['About', 'about.html'], ['Projects', 'projects.html'], ['Services', 'services.html'], ['Contact', 'contact.html'], ['Articles', 'articles.html']].map(([label, url]) => ({ label, url, location: 'header' })));
   if (!(await count('social_links'))) await ins('social_links', [['LinkedIn', 'https://linkedin.com/in/anyaegbu-emmanuel', 'fab fa-linkedin-in'], ['Instagram', 'https://instagram.com/anyaegbu_emmanuel', 'fab fa-instagram'], ['TikTok', 'https://tiktok.com/@anyaegbu_emmanuel', 'fab fa-tiktok']].map(([platform, url, icon]) => ({ platform, url, icon })));
+  if (!(await count('skills'))) await ins('skills', [
+    { name: 'HTML5', category: 'Web Development' },
+    { name: 'CSS3', category: 'Web Development' },
+    { name: 'JavaScript fundamentals', category: 'Web Development' },
+    { name: 'Responsive layouts', category: 'Web Development' },
+    { name: 'Flexbox', category: 'Web Development' },
+    { name: 'CSS Grid', category: 'Web Development' },
+    { name: 'CSS animations', category: 'Web Development' },
+    { name: 'Figma', category: 'Design & Creative Tools' },
+    { name: 'Canva', category: 'Design & Creative Tools' },
+    { name: 'AI video creation', category: 'Design & Creative Tools' },
+    { name: 'VS Code', category: 'Development Workflow' },
+    { name: 'Git', category: 'Development Workflow' },
+    { name: 'GitHub', category: 'Development Workflow' },
+    { name: 'AI tools', category: 'Development Workflow' }
+  ]);
+  if (!(await count('experience'))) await ins('experience', [
+    { role: 'SIWES Trainee — Web Development', organization: 'SMB', start_date: 'September 2025', end_date: 'November 2025', description: 'Completed a three-month industrial training placement focused on web development fundamentals and basic CSS.' },
+    { role: 'B.Sc. Computer Science (In Progress)', organization: 'Nnamdi Azikiwe University (UNIZIK)', start_date: '2024', end_date: 'Present', description: 'Pursuing a degree in Computer Science.' },
+    { role: 'National Diploma (ND) — Computer Science', organization: 'Mater Dei Polytechnic', start_date: '2021', end_date: '2024', description: 'Completed a National Diploma in Computer Science.' },
+    { role: 'Independent Web Development Projects', organization: 'Personal development', start_date: '2024', end_date: 'Present', description: 'Building practical website and web application projects. Demonstration projects are clearly distinguished from commissioned client work.' }
+  ]);
   if (!(await count('biography'))) await db.query('INSERT INTO biography (id,headline,body,photo_url,cv_url,updated_at) VALUES ($1,$2,$3,$4,$5,$6)', [randomUUID(), 'Web Developer & Digital Content Creator', 'Computer Science student at Nnamdi Azikiwe University (UNIZIK), Nigeria, focused on web development, web applications and AI-assisted digital content production.', 'assets/images/profile.jpg', 'assets/files/Emmanuel_Anyaegbu_CV.pdf', t]);
   // Ensure article categories exist for the admin editor and public category filter.
   const articleCategories = [
@@ -299,6 +331,173 @@ export async function seed(db) {
       }
       await db.query('INSERT INTO article_images (id,article_id,url,alt,sort_order) VALUES ($1,$2,$3,$4,0)', [randomUUID(), articleId, article.image, article.title,]);
     }
+  }
+
+
+  // Database-managed copy for public pages. Existing administrator edits are never overwritten.
+  const pageContentDefaults = [
+    { page_key: 'home', section_key: 'featured-projects-intro', title: '', body: 'A growing portfolio of web development projects, including application platforms and clearly labelled website demonstrations.', seo_title: 'Anyaegbu Emmanuel Ikenna — Web Developer & Digital Content Creator', seo_description: 'Anyaegbu Emmanuel Ikenna — Web Developer creating responsive websites, full-stack applications and AI-assisted digital content.' },
+    { page_key: 'articles', section_key: 'hero', title: 'Articles', seo_title: 'Articles — Anyaegbu Emmanuel', seo_description: 'Read practical articles on web development, web applications, responsive websites, website performance and digital products.', body: '' },
+    { page_key: 'articles', section_key: 'rss-intro', title: 'Follow my writing', body: 'Get new public articles in your RSS reader as soon as they are published.\n\nCopy this address into Feedly, Inoreader, or another RSS reader to follow new articles.' },
+    { page_key: 'articles', section_key: 'external-feed', title: 'More from the tech community', body: 'Selected articles from independent technology publications. This section is separate from my own writing.' },
+    { page_key: 'resume', section_key: 'document', title: 'Anyaegbu Emmanuel Ikenna', seo_title: 'Resume — Anyaegbu Emmanuel Ikenna', seo_description: 'Web Developer resume: website and web application development, HTML, CSS, JavaScript, full-stack project experience, digital content creation and Computer Science education.', body: `**Web Developer · Digital Content Creator**
+
+Computer Science student focused on web development, building responsive websites and web applications. My project experience includes work across web development interfaces, backend services and application functionality. I also create AI-assisted videos, promotional content and digital assets for brands.
+
+Nigeria · anyaegbuemmanuel2021@gmail.com · +234 704 694 7391  
+GitHub: [github.com/anyaegbuemmanuel2021-dot](https://github.com/anyaegbuemmanuel2021-dot)
+
+## Core skills
+- **Web Development:** HTML5, CSS3, JavaScript fundamentals, responsive layouts, Flexbox, CSS Grid and CSS animations.
+- **Additional learning:** Experience developing web applications across web development interfaces and backend integrations, with continued learning in application architecture and database design.
+- **Design & creative:** Figma, Canva, AI-assisted video creation, promotional content and social media creatives.
+- **Workflow:** Visual Studio Code, Git, GitHub, browser testing and AI-assisted workflows.
+- **Professional focus:** Website and web application development, full-stack project builds, AI-assisted video creation, digital content and practical online solutions for businesses.
+
+## Education
+### B.Sc. Computer Science — In Progress
+Nnamdi Azikiwe University (UNIZIK) · 2024–Present
+
+### National Diploma (ND), Computer Science
+Mater Dei Polytechnic · 2021–2024
+
+## Industrial training
+### SIWES Trainee — Web Development
+SMB · September–November 2025
+
+- Completed a three-month industrial training placement.
+- Focused on web development fundamentals, HTML and basic CSS.
+
+## Selected projects
+- **Personal portfolio platform:** Multi-page personal portfolio with responsive layouts, project demonstrations and clear contact pathways.
+- **Business website concepts:** Responsive restaurant, agency and editorial website demonstrations.
+- **Interactive UI concepts:** Fashion storefront and JavaScript calculator/unit-converter demonstrations.
+
+Demonstration projects are personal portfolio work. Sample brands, reviews, statistics and business data are illustrative, not client results.
+
+## Interests
+Web development, full-stack application projects, video production, digital communication and practical technology solutions for businesses.
+
+This resume intentionally lists demonstrated skills and confirmed education/training details. Additional experience, credentials and project outcomes can be added when independently verified.` },
+    { page_key: 'about', section_key: 'story', title: 'My Story', seo_title: 'About — Anyaegbu Emmanuel', seo_description: 'About Anyaegbu Emmanuel Ikenna, a web developer and Computer Science student working on responsive websites, web applications and AI-assisted digital content.', body: "I'm **Anyaegbu Emmanuel Ikenna**, a Computer Science student at Nnamdi Azikiwe University (UNIZIK), focused on web development. I build responsive websites and web applications, and have worked on full-stack projects involving application interfaces, APIs and data-driven features. I also create AI-assisted promotional videos and digital content for brands.\n\nMy web development work includes business websites, web applications and full-stack project builds. I focus on clear user journeys, responsive interfaces, reliable functionality and maintainable code.\n\nMy toolkit includes HTML, CSS, JavaScript, responsive layouts, Flexbox, CSS Grid, interface animation, VS Code, Git, GitHub, Figma and Canva. My project work also includes application architecture and integrating web development interfaces with backend services.\n\nCurrently open to **internships, junior developer roles, freelance projects and remote opportunities** where I can continue growing and delivering excellent work." },
+    { page_key: 'about', section_key: 'learning', title: 'Learning & Development', body: 'I continue to strengthen my web development skills through practical website and application projects. I also use AI tools to create promotional videos and digital content.' },
+    { page_key: 'projects', section_key: 'hero-intro', title: 'My Projects', seo_title: 'Projects — Anyaegbu Emmanuel', seo_description: 'Explore web development projects, responsive websites, full-stack application builds and selected technology demonstrations.', body: 'A collection of projects and builds spanning web demonstrations, retail operations, learning platforms, social applications, broadcasting systems and AI-assisted software.' },
+    { page_key: 'projects', section_key: 'projects-heading', title: 'Selected projects and demonstrations', body: '' },
+    { page_key: 'projects', section_key: 'project-cta', title: 'Have a project idea?', body: "Let's discuss how I can help bring your website to life." },
+    { page_key: 'services', section_key: 'hero-copy', title: 'Make your next move online.', button_text: 'Discuss your project', button_url: '/contact.html', secondary_button_text: 'Explore selected work', secondary_button_url: '/projects.html', seo_title: 'Services — Anyaegbu Emmanuel', seo_description: 'Web development, web applications, social media management, AI-assisted video creation and digital advertising services.', body: 'I help businesses strengthen their digital presence through website and web application development, social media management, AI-assisted video creation and digital advertising.' },
+    { page_key: 'services', section_key: 'services-intro', title: 'Digital services built around your goals.', body: 'From your website to the content people see every day, choose the support that fits your business goals. Every engagement is scoped clearly before work begins.' },
+    { page_key: 'services', section_key: 'engagement', title: 'Clear scope. No guesswork.', body: "I don't force every project into the same package. You get a proposal based on your goals, required pages, functionality and timeline." },
+    { page_key: 'contact', section_key: 'hero-intro', title: 'Get In Touch', seo_title: 'Contact — Anyaegbu Emmanuel', seo_description: 'Contact Anyaegbu Emmanuel Ikenna about website development, web applications, AI-assisted digital content and professional opportunities.', body: 'Open to opportunities, collaborations, and projects. I respond within 24 hours.' },
+    { page_key: 'contact', section_key: 'contact-intro', title: "Let's build something together", body: 'Whether you have a project idea, a job opportunity, or just want to say hi — my inbox is always open. Messages submitted here are securely saved to my website database and appear in my admin dashboard. You can then choose WhatsApp or email for an additional follow-up.' },
+    { page_key: 'privacy-policy', section_key: 'document', title: 'Privacy Policy', seo_title: 'Privacy Policy | Anyaegbu Emmanuel', seo_description: 'Privacy policy explaining how Anyaegbu Emmanuel\'s portfolio website and connected social publishing integrations collect, use and protect information.', body: `Effective date: 28 November 2026 · Last updated: 28 November 2026
+
+This policy explains how Anyaegbu Emmanuel (“I”, “me” or “the site operator”) handles information when you visit anyaegbu-emmanuel.onrender.com, contact me, or choose to connect a supported social media account to the portfolio's publishing tools.
+
+## 1. Information I may collect
+- **Contact information:** name, email address, phone number and any details you choose to include in a message or project enquiry.
+- **Technical and usage information:** pages visited, referral information, approximate usage events, browser/device information and security logs. Network information may be processed to protect the site from abuse.
+- **Social account information:** if you intentionally connect an account, the platform may provide account identifiers, profile name, access tokens and the permissions you approve. The information available depends on the platform and its authorization screen.
+- **Content you submit:** articles, media, messages or other materials you choose to upload or publish through an authenticated admin feature.
+
+## 2. How information is used
+- Respond to enquiries and provide requested services.
+- Operate, secure, troubleshoot and improve the website.
+- Measure site performance and understand which public content is useful.
+- When authorized, connect social accounts and perform the publishing or account-management actions you explicitly request.
+- Meet legal obligations and prevent fraud, spam or unauthorized access.
+
+## 3. Social platform integrations
+Social integrations are optional. Connecting an account requires your authorization through the relevant platform. The portfolio uses platform-provided credentials only to support the features and permissions you approve, such as reading basic account details or publishing content where the platform permits it. I do not sell social account data or use it to build advertising profiles.
+
+Meta, Instagram, LinkedIn and other providers process information under their own privacy policies and terms. Their services may receive information directly from you during login and authorization. Platform access can be revoked at any time through the connected platform's settings. Revoking access may stop publishing or other connected features from working.
+
+Access tokens and integration credentials are intended to remain on the server and are not deliberately exposed in public page code.
+
+## 4. Cookies, analytics and security
+The site may use essential browser storage for preferences such as display theme and may use session/security mechanisms for authenticated administration. Usage analytics and security logs help maintain the service. You can control cookies and site storage through your browser settings; disabling them may affect some features.
+
+## 5. Sharing and service providers
+Information may be processed by hosting, database, media-storage, email-delivery, analytics or social-platform providers strictly as needed to operate the site and deliver requested functionality. Providers process data under their own terms and applicable safeguards. Information may also be disclosed where required by law or necessary to protect rights, safety and the service.
+
+I do not sell personal information.
+
+## 6. Retention and protection
+Information is retained only for as long as reasonably necessary for the purposes described here, including service delivery, security, record-keeping and legal requirements. Retention periods vary by data type. Reasonable technical and organizational measures are used to protect information, but no internet transmission or storage system can be guaranteed completely secure.
+
+## 7. Your choices and rights
+Depending on your location and applicable law, you may request access to, correction of or deletion of personal information, or object to or restrict certain processing. You may also disconnect a social account through the relevant platform. To make a request, email [anyaegbuemmanuel2021@gmail.com](mailto:anyaegbuemmanuel2021@gmail.com) with the subject “Privacy Request”.
+
+## 8. Children's privacy
+This website and its social publishing tools are not directed to children under 13. I do not knowingly collect personal information from children under 13.
+
+## 9. Changes to this policy
+This policy may be updated as the website or its integrations change. The effective date above will be revised when material changes are made.
+
+## 10. Contact
+For privacy questions or requests, contact:
+
+**Anyaegbu Emmanuel**  
+Email: [anyaegbuemmanuel2021@gmail.com](mailto:anyaegbuemmanuel2021@gmail.com)  
+Location: Enugu, Nigeria` },
+    { page_key: 'terms', section_key: 'document', title: 'Terms of Service', seo_title: 'Terms of Service | Anyaegbu Emmanuel', seo_description: 'Terms governing use of Anyaegbu Emmanuel\'s portfolio website and optional social publishing tools.', body: `Effective date: 28 November 2026 · Last updated: 28 November 2026
+
+These terms apply to your use of anyaegbu-emmanuel.onrender.com. By using the website, you agree to these terms. If you do not agree, please do not use the site.
+
+## Website use
+You may browse the public portfolio and contact the site operator for legitimate personal or business purposes. You must not misuse the website, attempt unauthorized access, interfere with its operation, upload malicious content or violate applicable law.
+
+## Enquiries and submitted content
+You are responsible for ensuring that information and materials you submit are accurate and that you have the rights and permissions needed to share them. Do not submit confidential information unless it is necessary and you are comfortable sharing it through the available channel.
+
+## Social publishing integrations
+Social account connections are optional and subject to the relevant platform's terms, permissions, API availability and review requirements. You are responsible for the content you authorize for publication and for maintaining control of your connected accounts. Features may be changed, suspended or unavailable when a platform changes its API or permissions.
+
+## Intellectual property
+Unless otherwise stated, the portfolio's original text, design and materials belong to Anyaegbu Emmanuel. You may not reproduce or commercially exploit them without permission. Third-party names, logos and services belong to their respective owners.
+
+## Availability and liability
+The website is provided on an “as available” basis. Reasonable efforts are made to keep it operational, but uninterrupted availability is not guaranteed. To the extent permitted by law, the site operator is not liable for indirect or consequential loss arising from use of the website or third-party services.
+
+## Privacy
+Use of personal information is described in the [Privacy Policy](/privacy-policy). Data deletion requests are described on the [Data Deletion page](/data-deletion).
+
+## Changes and contact
+These terms may be updated as the website changes. Questions may be sent to [anyaegbuemmanuel2021@gmail.com](mailto:anyaegbuemmanuel2021@gmail.com).` },
+    { page_key: 'data-deletion', section_key: 'document', title: 'Data Deletion Instructions', seo_title: 'Data Deletion Instructions | Anyaegbu Emmanuel', seo_description: 'Instructions for disconnecting social accounts and requesting deletion of personal data associated with Anyaegbu Emmanuel\'s portfolio.', body: `Effective date: 28 November 2026 · Last updated: 28 November 2026
+
+You can request deletion of personal information associated with the portfolio website and any social account you connected to its publishing tools. You do not need to create an account or pay a fee to submit a request.
+
+## Request deletion by email
+Send an email to [anyaegbuemmanuel2021@gmail.com](mailto:anyaegbuemmanuel2021@gmail.com?subject=Data%20Deletion%20Request) with the subject **Data Deletion Request**.
+
+Include the email address used to contact the site and, if applicable, the social platform and account username you connected. Do not send passwords, access tokens or identity documents unless specifically requested through a secure and appropriate process.
+
+## What happens next
+1. I will acknowledge the request and may ask for reasonable information to verify that you control the relevant contact address or account.
+2. After verification, I will locate the relevant records and delete or anonymize personal information and connected-account data that is no longer required.
+3. Where a platform access token is stored, I will revoke or remove the stored authorization where supported. You can also revoke the app's access directly in the platform's settings.
+4. I will confirm when the request has been processed, or explain if a limited record must be retained for legal, security or fraud-prevention reasons.
+
+## Disconnect an account immediately
+For Instagram or other Meta-connected accounts, open the connected apps and websites/business integrations area in your Meta or Instagram account settings and remove this app's access. For LinkedIn, use the authorized services or permitted applications section of your LinkedIn settings and revoke access for this app. The exact menu names may change as providers update their products.
+
+## What may be retained
+Some minimal information may be retained where required by law or where necessary to resolve disputes, enforce agreements, prevent abuse or maintain security. Backups may take a limited additional period to expire from routine backup cycles. Data that is no longer needed for these purposes will be deleted or de-identified.
+
+## Response time
+Requests are normally reviewed within 30 days after identity or account control has been reasonably verified. If a request is complex or requires additional time, I will let you know.
+
+## Contact
+**Anyaegbu Emmanuel**  
+[anyaegbuemmanuel2021@gmail.com](mailto:anyaegbuemmanuel2021@gmail.com)  
+Enugu, Nigeria` }
+  ];
+  for (const [pageContentOrder, block] of pageContentDefaults.entries()) {
+    const exists = (await db.query('SELECT 1 AS x FROM page_content WHERE page_key = $1 AND section_key = $2', [block.page_key, block.section_key])).rows.length;
+    if (!exists) await db.query(
+      'INSERT INTO page_content (id,page_key,section_key,title,body,data,image_url,image_alt,button_text,button_url,secondary_button_text,secondary_button_url,seo_title,seo_description,canonical_url,sort_order,is_published,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,TRUE,$17,$17)',
+      [randomUUID(), block.page_key, block.section_key, block.title, block.body, block.data || null, block.image_url || null, block.image_alt || null, block.button_text || null, block.button_url || null, block.secondary_button_text || null, block.secondary_button_url || null, block.seo_title || null, block.seo_description || null, block.canonical_url || null, pageContentOrder, t]
+    );
   }
 
   if (!(await count('email_templates'))) for (const [n, s, b] of [['Inquiry received', 'Thanks for your inquiry', 'Hello,\n\nThank you for contacting me. I have received your message and will reply within 24 hours.\n\nBest regards,\nEmmanuel']]) await db.query('INSERT INTO email_templates (id,name,subject,body,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$5)', [randomUUID(), n, s, b, t]);

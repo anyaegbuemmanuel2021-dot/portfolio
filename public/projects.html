@@ -51,19 +51,19 @@
     </div>
   </header>
 
-  <section class="page-hero bg-gradient-animated">
+  <section class="page-hero bg-gradient-animated" data-cms-page-section="hero-intro">
     <div class="noise-overlay"></div>
     <div class="parallax-blob parallax-blob--1"></div>
     <div class="container">
       <span class="section-label page-hero__label">Portfolio</span>
-      <h1 class="page-hero__heading">My <em style="color:var(--color-gold);font-style:normal">Projects</em></h1>
-      <p class="page-hero__sub">Twelve projects and builds spanning web demonstrations, retail operations, learning platforms, social applications, broadcasting systems and AI-assisted software.</p>
+      <h1 class="page-hero__heading" data-cms-title>My <em style="color:var(--color-gold);font-style:normal">Projects</em></h1>
+      <p class="page-hero__sub" data-cms-body>A collection of projects and builds spanning web demonstrations, retail operations, learning platforms, social applications, broadcasting systems and AI-assisted software.</p>
     </div>
   </section>
 
   <section class="section">
     <div class="container">
-      <h2 class="section-heading">Selected projects and demonstrations</h2>
+      <h2 class="section-heading" data-cms-page-section="projects-heading" data-cms-title>Selected projects and demonstrations</h2>
       <div class="projects-filter" role="group" aria-label="Filter projects">
         <button class="filter-btn active" data-filter="all">All</button>
         <button class="filter-btn" data-filter="portfolio">Portfolio & Agency</button>
@@ -207,11 +207,11 @@
     </div>
   </section>
 
-  <section class="contact-cta section" style="text-align:center">
+  <section class="contact-cta section" style="text-align:center" data-cms-page-section="project-cta">
     <div class="container">
       <span class="section-label" data-reveal="fade" style="justify-content:center">Collaborate</span>
-      <h2 class="contact-cta__heading" data-reveal="fade-up">Have a project <em>idea?</em></h2>
-      <p class="contact-cta__sub" data-reveal="fade-up" data-delay="200">Let's discuss how I can help bring your website to life.</p>
+      <h2 class="contact-cta__heading" data-reveal="fade-up" data-cms-title>Have a project <em>idea?</em></h2>
+      <p class="contact-cta__sub" data-reveal="fade-up" data-delay="200" data-cms-body>Let's discuss how I can help bring your website to life.</p>
       <div class="contact-cta__actions" data-reveal="fade-up" data-delay="400">
         <a href="contact.html" class="btn btn--primary">Start a Project</a>
         <a href="https://wa.me/2347046947391?text=Hi%20Emmanuel%2C%20I%20saw%20your%20projects%20and%20I%20have%20a%20project%20idea." target="_blank" rel="noopener" class="btn btn--ghost">WhatsApp Me <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
@@ -241,6 +241,7 @@
   <script src="assets/js/main.js"></script>
   <script src="assets/js/site.js"></script>
   <script src="/assets/js/cms.js" defer></script>
+
   <script src="/assets/js/theme.js?v=1"></script>
   <script src="/assets/js/emoji-icons.js" defer></script>
 </body>

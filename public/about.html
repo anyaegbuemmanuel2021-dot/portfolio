@@ -66,7 +66,7 @@
       <div class="about-story__inner">
         <div class="about-story__sticky" data-reveal="slide-right">
           <div class="about-avatar" style="padding:0;overflow:hidden;border-radius:var(--radius-lg);width:220px;height:260px;background:none;" aria-hidden="false">
-            <img src="assets/images/profile.jpg" alt="Anyaegbu Emmanuel Ikenna" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-lg);" />
+            <img data-cms-image src="assets/images/profile.jpg" alt="Anyaegbu Emmanuel Ikenna" style="width:100%;height:100%;object-fit:cover;border-radius:var(--radius-lg);" />
           </div>
           <div class="about-contact-info" style="margin-top:var(--space-6)">
             <div class="about-contact-item"><span class="about-contact-item__icon"><i class="fa-solid fa-envelope emoji-replacement-icon" aria-hidden="true"></i></span> <span data-cms-setting="contact_email">anyaegbuemmanuel2021@gmail.com</span></div>
@@ -89,12 +89,12 @@
           </div>
         </div>
 
-        <div class="about-content" data-reveal="slide-left">
-          <h2>My Story</h2>
-          <p >I'm <strong>Anyaegbu Emmanuel Ikenna</strong>, a Computer Science student at Nnamdi Azikiwe University (UNIZIK), focused on web development. I build responsive websites and web applications, and have worked on full-stack projects involving application interfaces, APIs and data-driven features. I also create AI-assisted promotional videos and digital content for brands.</p>
+        <div class="about-content" data-reveal="slide-left" data-cms-page-section="story">
+          <h2 data-cms-title>My Story</h2>
+          <div data-cms-body><p >I'm <strong>Anyaegbu Emmanuel Ikenna</strong>, a Computer Science student at Nnamdi Azikiwe University (UNIZIK), focused on web development. I build responsive websites and web applications, and have worked on full-stack projects involving application interfaces, APIs and data-driven features. I also create AI-assisted promotional videos and digital content for brands.</p>
           <p >My web development work includes business websites, web applications and full-stack project builds. I focus on clear user journeys, responsive interfaces, reliable functionality and maintainable code.</p>
           <p >My toolkit includes HTML, CSS, JavaScript, responsive layouts, Flexbox, CSS Grid, interface animation, VS Code, Git, GitHub, Figma and Canva. My project work also includes application architecture and integrating web development interfaces with backend services.</p>
-          <p >Currently open to <strong>internships, junior developer roles, freelance projects, and remote opportunities</strong> where I can continue growing and delivering excellent work.</p>
+          <p >Currently open to <strong>internships, junior developer roles, freelance projects, and remote opportunities</strong> where I can continue growing and delivering excellent work.</p></div>
 
           <div style="margin-top:var(--space-8)">
             <h2 style="margin-bottom:var(--space-5)">Skills & Technologies</h2>
@@ -111,9 +111,9 @@
             </div>
           </div>
 
-          <div style="margin-top:var(--space-8)">
-            <h2 style="margin-bottom:var(--space-5)">Learning & Development</h2>
-            <p>I continue to strengthen my web development skills through practical website and application projects. I also use AI tools to create promotional videos and digital content.</p>
+          <div style="margin-top:var(--space-8)" data-cms-page-section="learning">
+            <h2 style="margin-bottom:var(--space-5)" data-cms-title>Learning & Development</h2>
+            <div data-cms-body><p>I continue to strengthen my web development skills through practical website and application projects. I also use AI tools to create promotional videos and digital content.</p></div>
           </div>
         </div>
       </div>
@@ -206,6 +206,7 @@
   <script src="assets/js/main.js"></script>
   <script src="assets/js/site.js"></script>
   <script src="/assets/js/cms.js" defer></script>
+
   <script src="/assets/js/theme.js?v=1"></script>
   <script src="/assets/js/emoji-icons.js" defer></script>
 </body>

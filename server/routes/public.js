@@ -1,4 +1,5 @@
 import { verifyTurnstile } from '../lib/turnstile.js';
+import { renderMarkdown } from '../lib/markdown.js';
 import { config } from '../config.js';
 import { HttpError, validate } from '../lib/validate.js';
 import { rateLimit } from '../lib/http.js';
@@ -12,7 +13,7 @@ export function publicRoutes(app, { db, leads, articles, analytics, ads, email, 
   async function content() {
     if (cache.v && Date.now() - cache.t < 30e3) return cache.v; const s = await settings.all(); const settingsPub = Object.fromEntries(PUBLIC_SETTINGS.filter(k => k in s).map(k => [k, s[k]]));
     const net = await ads.network(); const bio = fixRow((await db.query('SELECT headline, body, photo_url, cv_url FROM biography LIMIT 1')).rows[0]) || null;
-    cache = { t: Date.now(), v: { settings: settingsPub, biography: bio, navigation: await pub('navigation_items'), services: await pub('services'), projects: await pub('projects'), skills: await pub('skills'), experience: await pub('experience'), testimonials: await pub('testimonials'), social_links: await pub('social_links'), homepage_sections: await pub('homepage_sections'), ads: { adsense: { enabled: !!net.adsense?.enabled, client: net.adsense?.enabled ? net.adsense.value : null }, self_managed_enabled: net.self_managed ? net.self_managed.enabled : true } } }; return cache.v;
+    cache = { t: Date.now(), v: { settings: settingsPub, biography: bio, navigation: await pub('navigation_items'), services: await pub('services'), projects: await pub('projects'), skills: await pub('skills'), experience: await pub('experience'), testimonials: await pub('testimonials'), social_links: await pub('social_links'), homepage_sections: await pub('homepage_sections'), page_content: (await pub('page_content')).map(block => ({ ...block, body_html: block.body ? renderMarkdown(block.body) : '' })), ads: { adsense: { enabled: !!net.adsense?.enabled, client: net.adsense?.enabled ? net.adsense.value : null }, self_managed_enabled: net.self_managed ? net.self_managed.enabled : true } } }; return cache.v;
   }
   app.invalidate = () => { cache.t = 0; };
   app.get('/api/links/:token', async ctx => {

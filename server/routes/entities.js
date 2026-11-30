@@ -5,7 +5,7 @@ import { validate, slugify, HttpError } from '../lib/validate.js';
 const T = (max, req) => ({ type: 'string', max, required: req }); const U = { type: 'url' }; const I = (min, max) => ({ type: 'int', min, max }); const B = { type: 'bool' };
 const common = { sort_order: I(0, 100000), is_published: B };
 export const ENTITIES = {
-  services: { perm: 'content', rev: 1, slug: 'title', unique: 'title', schema: { title: T(120, true), slug: T(100), summary: T(300), description: T(5000), seo_title: T(60), seo_description: T(160), canonical_url: U, icon: T(40), price_note: T(120), ...common } },
+  services: { perm: 'content', rev: 1, slug: 'title', unique: 'title', schema: { title: T(120, true), slug: T(100), summary: T(300), description: T(5000), tags: T(1000), seo_title: T(60), seo_description: T(160), canonical_url: U, icon: T(40), price_note: T(120), ...common } },
   projects: { perm: 'content', rev: 1, slug: 'title', unique: 'title', usage: ['cover_url'], schema: { title: T(120, true), slug: T(100), summary: T(400), description: T(5000), seo_title: T(60), seo_description: T(160), canonical_url: U, url: U, repo_url: U, category: T(60), tags: T(200), cover_url: U, is_featured: B, ...common } },
   skills: { perm: 'content', rev: 1, unique: 'name', schema: { name: T(80, true), category: T(60), level: I(0, 100), ...common } },
   experience: { perm: 'content', rev: 1, schema: { role: T(120, true), organization: T(120), location: T(120), start_date: T(30), end_date: T(30), description: T(3000), ...common } },
@@ -13,6 +13,7 @@ export const ENTITIES = {
   social_links: { perm: 'content', rev: 1, unique: 'platform', schema: { platform: T(40, true), url: { type: 'url', required: true, relative: false }, icon: T(60), ...common } },
   navigation_items: { perm: 'content', rev: 1, unique: 'label', schema: { label: T(60, true), url: { type: 'url', required: true }, location: { type: 'string', enum: ['header', 'footer'] }, ...common } },
   homepage_sections: { perm: 'content', rev: 1, unique: 'key', schema: { key: { type: 'string', required: true, max: 60, pattern: /^[a-z0-9_-]+$/ }, title: T(200), body: T(8000), data: T(8000), ...common } },
+  page_content: { perm: 'content', rev: 1, schema: { page_key: { type: 'string', required: true, max: 40, pattern: /^[a-z0-9_-]+$/ }, section_key: { type: 'string', required: true, max: 80, pattern: /^[a-z0-9_-]+$/ }, title: T(200), body: T(20000), data: T(20000), image_url: U, image_alt: T(160), button_text: T(120), button_url: U, secondary_button_text: T(120), secondary_button_url: U, seo_title: T(120), seo_description: T(300), canonical_url: U, ...common } },
   article_categories: { perm: 'articles', slug: 'name', unique: 'name', schema: { name: T(80, true), slug: T(80), description: T(300) }, order: 'name ASC' },
   article_tags: { perm: 'articles', slug: 'name', unique: 'name', schema: { name: T(40, true), slug: T(60) }, order: 'name ASC' },
   media_folders: { perm: 'media', unique: 'name', timestamps: 'created', schema: { name: T(80, true), parent_id: T(40) }, order: 'name ASC' },
