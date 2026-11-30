@@ -57,6 +57,9 @@ export function validateInstagramApiOrigin(value) {
   }
   return target.origin;
 }
+const tiktokClientKeyHash = value => value ? createHash('sha256').update(String(value)).digest('hex') : null;
+const tiktokClientKeyReconnectMessage = 'This TikTok account was authorized with a different or unverified developer app key. Confirm TIKTOK_CLIENT_KEY in Render is the key for the audited Direct Post app, then reconnect TikTok so the account authorization is bound to that app.';
+
 const cleanTikTokCopy = value => String(value || '')
   .replace(/\b(?:read|view)\s+(?:the\s+)?full\s+article\b\s*:?/gi, ' ')
   .replace(/\b(?:read|view)\s+more\b\s*:?/gi, ' ')
@@ -284,18 +287,39 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     // separate user.info.profile permission.
     await saveTokens('tiktok', token, { id: token.open_id, name: 'TikTok creator' });
     await set('tiktok', 'granted_scopes', grantedScopes.join(' '));
+    await set('tiktok', 'client_key_hash', tiktokClientKeyHash(clientId));
     return { connected: true, account_name: 'TikTok creator' };
   }
   async function status(provider, refreshAttempted = false) {
     const [token, accountId, name, expires, refreshToken, autoPost, grantedScopes] = await Promise.all(['access_token_enc','account_id','account_name','expires_at','refresh_token_enc','auto_post_enabled','granted_scopes'].map(k => get(provider, k)));
     const isExpired = Boolean(expires && new Date(expires).getTime() <= Date.now());
-    if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider)) {
+    const savedTikTokClientKeyHash = provider === 'tiktok' ? await get('tiktok', 'client_key_hash') : null;
+    const currentTikTokClientKeyHash = provider === 'tiktok' ? tiktokClientKeyHash(process.env.TIKTOK_CLIENT_KEY) : null;
+    const tiktokReconnectRequired = provider === 'tiktok' && Boolean(token) && (!savedTikTokClientKeyHash || !currentTikTokClientKeyHash || savedTikTokClientKeyHash !== currentTikTokClientKeyHash);
+    if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider) && !tiktokReconnectRequired) {
       try { await accessToken(provider); return status(provider, true); } catch { /* Keep the expired state visible; reconnect remains available. */ }
     }
     const lastError = await get(provider, 'last_error');
-    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider], auto_post_enabled: autoPost === 'true', granted_scopes: provider === 'tiktok' ? String(grantedScopes || '').split(/[ ,]+/).filter(Boolean) : [], last_error: lastError || null };
+    return {
+      platform: provider,
+      configured: configured(provider),
+      connected: Boolean(token && accountId && !isExpired && !tiktokReconnectRequired),
+      expired: Boolean(token && isExpired),
+      ...(provider === 'tiktok' ? { reconnect_required: tiktokReconnectRequired } : {}),
+      account_name: name || null,
+      callback_url: callbacks[provider],
+      auto_post_enabled: autoPost === 'true',
+      granted_scopes: provider === 'tiktok' ? String(grantedScopes || '').split(/[ ,]+/).filter(Boolean) : [],
+      last_error: tiktokReconnectRequired ? tiktokClientKeyReconnectMessage : lastError || null,
+    };
   }
   async function accessToken(provider) {
+    if (provider === 'tiktok') {
+      const [savedClientKeyHash, currentClientKeyHash] = await Promise.all([get('tiktok', 'client_key_hash'), Promise.resolve(tiktokClientKeyHash(process.env.TIKTOK_CLIENT_KEY))]);
+      if (!savedClientKeyHash || !currentClientKeyHash || savedClientKeyHash !== currentClientKeyHash) {
+        throw new HttpError(409, tiktokClientKeyReconnectMessage);
+      }
+    }
     const encrypted = await get(provider, 'access_token_enc');
     if (!encrypted) throw new HttpError(409, provider + ' is not connected. Connect the account first.');
     let expires = await get(provider, 'expires_at');
