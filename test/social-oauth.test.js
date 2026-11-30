@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { socialOAuthService } from '../server/services/social-oauth.js';
 import { oauthSecurity } from '../server/services/oauth-security.js';
+
+function bindTikTokTestClient(db) {
+  const clientKey = process.env.TIKTOK_CLIENT_KEY || 'tiktok-test-client';
+  process.env.TIKTOK_CLIENT_KEY = clientKey;
+  db.rows.set('social_oauth_tiktok_client_key_hash', createHash('sha256').update(clientKey).digest('hex'));
+}
 
 function memoryDb() {
   const rows = new Map();
@@ -309,6 +316,7 @@ test('TikTok OAuth requests the available inbox-upload scope by default and dire
 test('TikTok video.upload sends a creator-confirmed video to the TikTok inbox', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-upload-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.upload');
@@ -334,6 +342,7 @@ test('TikTok video.upload sends a creator-confirmed video to the TikTok inbox', 
 test('TikTok video.upload supports sending a photo carousel item to the TikTok inbox', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-photo-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.upload');
@@ -360,6 +369,7 @@ test('TikTok video.upload supports sending a photo carousel item to the TikTok i
 test('TikTok Direct Post validates creator privacy and sends a photo only after consent', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-direct-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.publish video.upload');
@@ -420,6 +430,7 @@ test('TikTok connection succeeds with video.upload when optional profile scope i
     assert.equal(profileRequested, false);
     assert.equal(status.connected, true);
     assert.equal(status.account_name, 'TikTok creator');
+    assert.equal(db.rows.get('social_oauth_tiktok_client_key_hash'), createHash('sha256').update('tiktok-test-client').digest('hex'));
     assert.deepEqual(status.granted_scopes, ['video.upload']);
   } finally {
     globalThis.fetch = oldFetch;
@@ -497,6 +508,7 @@ test('Instagram API host configuration is restricted to official Meta Graph orig
 test('TikTok Direct Post includes creator-selected commercial disclosure and AI-generated declaration', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-disclosure-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
@@ -527,6 +539,7 @@ test('TikTok Direct Post includes creator-selected commercial disclosure and AI-
 test('TikTok API errors retain the provider code, log ID and HTTP status for diagnosis', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-error-diagnostic-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
@@ -549,4 +562,80 @@ test('TikTok API errors retain the provider code, log ID and HTTP status for dia
         && error.providerHttpStatus === 200,
     );
   } finally { globalThis.fetch = oldFetch; }
+});
+
+test('TikTok unaudited Direct Post rejection explains the separate audit and client-key checks', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-audit-rejection-test-secret-2026' });
+  bindTikTokTestClient(db);
+  db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
+  db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+  db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/creator_info/query/')) return { ok: true, status: 200, json: async () => ({ data: { privacy_level_options: ['SELF_ONLY'] } }) };
+    return { ok: true, status: 403, json: async () => ({ data: { error: {
+      code: 'unaudited_client_can_only_post_to_private_accounts',
+      message: 'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/',
+      log_id: 'tiktok-direct-audit-log-456',
+    } }, reason: 'Forbidden' }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    await assert.rejects(
+      () => oauth.publish('tiktok', { caption: 'Test', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', privacyLevel: 'SELF_ONLY', consent: true }),
+      error => error.providerCode === 'unaudited_client_can_only_post_to_private_accounts'
+        && error.providerLogId === 'tiktok-direct-audit-log-456'
+        && /Direct Post audit/i.test(error.message)
+        && /TIKTOK_CLIENT_KEY/i.test(error.message)
+        && /reconnect/i.test(error.message),
+    );
+  } finally { globalThis.fetch = oldFetch; }
+});
+
+test('TikTok requires reconnection when the stored app client key differs from the configured key', async () => {
+  const keys = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.TIKTOK_CLIENT_KEY = 'audited-client-key';
+  process.env.TIKTOK_CLIENT_SECRET = 'audited-client-secret';
+  try {
+    const db = memoryDb();
+    const security = oauthSecurity(db, { secret: 'portfolio-tiktok-client-binding-test-secret-2026' });
+    db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('old-client-token'));
+    db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+    db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+    db.rows.set('social_oauth_tiktok_client_key_hash', createHash('sha256').update('previous-client-key').digest('hex'));
+    const oauth = socialOAuthService(db, { security });
+    const state = await oauth.status('tiktok');
+    assert.equal(state.connected, false);
+    assert.equal(state.reconnect_required, true);
+    assert.match(state.last_error, /audited Direct Post app/i);
+    await assert.rejects(
+      () => oauth.creatorInfo(),
+      /audited Direct Post app/i,
+    );
+  } finally {
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test('TikTok legacy authorizations without app-key metadata remain connected until verified', async () => {
+  const old = process.env.TIKTOK_CLIENT_KEY;
+  process.env.TIKTOK_CLIENT_KEY = 'current-audited-client-key';
+  try {
+    const db = memoryDb();
+    const security = oauthSecurity(db, { secret: 'portfolio-tiktok-legacy-client-binding-test-secret-2026' });
+    db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('legacy-token'));
+    db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+    db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+    const oauth = socialOAuthService(db, { security });
+    const state = await oauth.status('tiktok');
+    assert.equal(state.connected, true);
+    assert.equal(state.reconnect_required, false);
+  } finally {
+    if (old === undefined) delete process.env.TIKTOK_CLIENT_KEY; else process.env.TIKTOK_CLIENT_KEY = old;
+  }
 });

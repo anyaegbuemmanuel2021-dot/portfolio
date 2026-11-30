@@ -18,9 +18,18 @@ const providerKeys = {
   tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
 };
 const safeJson = async response => response.json().catch(() => ({}));
+const tiktokErrorDetails = data => data?.error || data?.data?.error || {};
+const hasTikTokApiError = data => {
+  const code = tiktokErrorDetails(data).code;
+  return Boolean(code && code !== 'ok');
+};
 const tiktokApiError = (response, data, fallback) => {
-  const details = data?.error || {};
-  const error = new Error(details.message || data?.message || fallback + ' (HTTP ' + response.status + ')');
+  const details = tiktokErrorDetails(data);
+  let message = details.message || data?.message || data?.data?.message || fallback + ' (HTTP ' + response.status + ')';
+  if (details.code === 'unaudited_client_can_only_post_to_private_accounts') {
+    message = 'TikTok rejected Direct Post because the app associated with this access token is not recognised as having passed the Content Posting API Direct Post audit. Verify that the Direct Post audit is approved for the same TikTok app whose client key is configured as TIKTOK_CLIENT_KEY in Render. The app Production status being Live is a separate review and does not replace the Direct Post audit. If the Render client key was changed after this TikTok account was connected, reconnect the account after confirming the audited app key.';
+  }
+  const error = new Error(message);
   error.providerCode = details.code && details.code !== 'ok' ? String(details.code) : null;
   error.providerLogId = details.log_id || details.logId || null;
   error.providerHttpStatus = Number(response.status) || null;
@@ -48,6 +57,9 @@ export function validateInstagramApiOrigin(value) {
   }
   return target.origin;
 }
+const tiktokClientKeyHash = value => value ? createHash('sha256').update(String(value)).digest('hex') : null;
+const tiktokClientKeyReconnectMessage = 'This TikTok account was authorized with a different or unverified developer app key. Confirm TIKTOK_CLIENT_KEY in Render is the key for the audited Direct Post app, then reconnect TikTok so the account authorization is bound to that app.';
+
 const cleanTikTokCopy = value => String(value || '')
   .replace(/\b(?:read|view)\s+(?:the\s+)?full\s+article\b\s*:?/gi, ' ')
   .replace(/\b(?:read|view)\s+more\b\s*:?/gi, ' ')
@@ -275,20 +287,41 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     // separate user.info.profile permission.
     await saveTokens('tiktok', token, { id: token.open_id, name: 'TikTok creator' });
     await set('tiktok', 'granted_scopes', grantedScopes.join(' '));
+    await set('tiktok', 'client_key_hash', tiktokClientKeyHash(clientId));
     return { connected: true, account_name: 'TikTok creator' };
   }
   async function status(provider, refreshAttempted = false) {
     const [token, accountId, name, expires, refreshToken, autoPost, grantedScopes] = await Promise.all(['access_token_enc','account_id','account_name','expires_at','refresh_token_enc','auto_post_enabled','granted_scopes'].map(k => get(provider, k)));
     const isExpired = Boolean(expires && new Date(expires).getTime() <= Date.now());
-    if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider)) {
+    const savedTikTokClientKeyHash = provider === 'tiktok' ? await get('tiktok', 'client_key_hash') : null;
+    const currentTikTokClientKeyHash = provider === 'tiktok' ? tiktokClientKeyHash(process.env.TIKTOK_CLIENT_KEY) : null;
+    const tiktokReconnectRequired = provider === 'tiktok' && Boolean(token) && Boolean(savedTikTokClientKeyHash && currentTikTokClientKeyHash && savedTikTokClientKeyHash !== currentTikTokClientKeyHash);
+    if (isExpired && refreshToken && !refreshAttempted && ['x','tiktok'].includes(provider) && !tiktokReconnectRequired) {
       try { await accessToken(provider); return status(provider, true); } catch { /* Keep the expired state visible; reconnect remains available. */ }
     }
     const lastError = await get(provider, 'last_error');
-    return { platform: provider, configured: configured(provider), connected: Boolean(token && accountId && !isExpired), expired: Boolean(token && isExpired), account_name: name || null, callback_url: callbacks[provider], auto_post_enabled: autoPost === 'true', granted_scopes: provider === 'tiktok' ? String(grantedScopes || '').split(/[ ,]+/).filter(Boolean) : [], last_error: lastError || null };
+    return {
+      platform: provider,
+      configured: configured(provider),
+      connected: Boolean(token && accountId && !isExpired && !tiktokReconnectRequired),
+      expired: Boolean(token && isExpired),
+      ...(provider === 'tiktok' ? { reconnect_required: tiktokReconnectRequired } : {}),
+      account_name: name || null,
+      callback_url: callbacks[provider],
+      auto_post_enabled: autoPost === 'true',
+      granted_scopes: provider === 'tiktok' ? String(grantedScopes || '').split(/[ ,]+/).filter(Boolean) : [],
+      last_error: tiktokReconnectRequired ? tiktokClientKeyReconnectMessage : lastError || null,
+    };
   }
   async function accessToken(provider) {
     const encrypted = await get(provider, 'access_token_enc');
     if (!encrypted) throw new HttpError(409, provider + ' is not connected. Connect the account first.');
+    if (provider === 'tiktok') {
+      const [savedClientKeyHash, currentClientKeyHash] = await Promise.all([get('tiktok', 'client_key_hash'), Promise.resolve(tiktokClientKeyHash(process.env.TIKTOK_CLIENT_KEY))]);
+      if (savedClientKeyHash && currentClientKeyHash && savedClientKeyHash !== currentClientKeyHash) {
+        throw new HttpError(409, tiktokClientKeyReconnectMessage);
+      }
+    }
     let expires = await get(provider, 'expires_at');
     if (expires && new Date(expires).getTime() <= Date.now()) {
       const refreshEnc = await get(provider, 'refresh_token_enc');
@@ -328,7 +361,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       body: '{}', signal: AbortSignal.timeout(15000),
     });
     const data = await safeJson(response);
-    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok creator settings could not be retrieved');
+    if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok creator settings could not be retrieved');
     return data.data || {};
   }
   async function publishStatus(provider, providerPostId) {
@@ -339,7 +372,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       body: JSON.stringify({ publish_id: providerPostId }), signal: AbortSignal.timeout(15000),
     });
     const data = await safeJson(response);
-    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok publication status could not be retrieved');
+    if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok publication status could not be retrieved');
     const status = data.data?.status || 'PROCESSING';
     return { status, detail: data.data?.fail_reason || null, url: data.data?.share_url || null, published: status === 'PUBLISH_COMPLETE', failed: status === 'FAILED' };
   }
@@ -399,7 +432,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
           ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO', is_aigc: isAigc === true }
           : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
         const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-        const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
+        const data = await safeJson(response); if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
         return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
       }
       const postInfo = isPhoto ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000) } : { title: cleanTikTokCopy(title || text).slice(0, 2200) };
@@ -410,7 +443,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'MEDIA_UPLOAD', media_type: 'PHOTO', is_aigc: isAigc === true }
         : { source_info: { source: 'PULL_FROM_URL', video_url: media } };
       const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-      const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok inbox upload initialization failed');
+      const data = await safeJson(response); if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok inbox upload initialization failed');
       return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'inbox', message: 'Content sent to your TikTok inbox. Open the TikTok notification to review, edit and finish publishing.' };
     }
     throw new HttpError(404, 'Unsupported social platform');
