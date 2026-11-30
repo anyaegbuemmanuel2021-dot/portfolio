@@ -89,7 +89,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     if (source.protocol !== 'https:' || source.hostname.toLowerCase() !== 'res.cloudinary.com' || !cloudName || !source.pathname.startsWith('/' + cloudName + '/') || !/^\/[^/]+\/(?:image|video)\/upload\//.test(source.pathname)) {
       throw new HttpError(404, 'This TikTok media proxy only serves assets from the configured Cloudinary account.');
     }
-    const response = await fetch(source.href, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+    const response = await fetch(source.href, { redirect: 'error', headers: { Accept: 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm' }, signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new HttpError(502, 'Cloudinary could not deliver the TikTok media.');
     const contentType = String(response.headers.get('content-type') || '').split(';')[0].toLowerCase();
     const image = /^\/[^/]+\/image\/upload\//.test(source.pathname);
