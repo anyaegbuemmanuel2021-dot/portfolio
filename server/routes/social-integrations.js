@@ -1,5 +1,6 @@
 import { HttpError } from '../lib/validate.js';
 import { config } from '../config.js';
+import { validateTikTokPublishOptions } from '../services/tiktok-compliance.js';
 
 const isCloudinaryAssetPath = (pathname, cloudName) => {
   const parts = String(pathname || '').split('/');
@@ -140,9 +141,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       }
       if (scopes.includes('video.publish')) {
         const creator = await oauth.creatorInfo();
-        if (!Array.isArray(creator.privacy_level_options) || !creator.privacy_level_options.includes(ctx.body?.privacy_level)) {
-          throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
-        }
+        validateTikTokPublishOptions(creator, ctx.body || {});
       }
     }
     const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','approved','failed') RETURNING id", [new Date().toISOString(), row.id]);

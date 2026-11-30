@@ -96,3 +96,31 @@ test('TikTok leaves non-Cloudinary media URLs unchanged and rejects a mismatched
     /Cloudinary asset does not match/,
   );
 });
+
+
+test('TikTok Direct Post enforces commercial disclosure, privacy and creator video duration', async () => {
+  const { validateTikTokPublishOptions } = await import('../server/services/tiktok-compliance.js');
+  const creator = { privacy_level_options: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], max_video_post_duration_sec: 60 };
+  assert.equal(validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'photo' }), true);
+  assert.throws(
+    () => validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'photo', brand_organic: true }),
+    /Enable the commercial content disclosure setting/,
+  );
+  assert.throws(
+    () => validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'photo', commercial_disclosure: true }),
+    /indicate if your content promotes/,
+  );
+  assert.throws(
+    () => validateTikTokPublishOptions(creator, { privacy_level: 'SELF_ONLY', media_type: 'photo', commercial_disclosure: true, brand_content: true }),
+    /must be set to Everyone or Friends/,
+  );
+  assert.throws(
+    () => validateTikTokPublishOptions({ ...creator, privacy_level_options: ['FOLLOWER_OF_CREATOR'] }, { privacy_level: 'FOLLOWER_OF_CREATOR', media_type: 'photo', commercial_disclosure: true, brand_content: true }),
+    /must be set to Everyone or Friends/,
+  );
+  assert.throws(
+    () => validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'video', video_duration_sec: 61 }),
+    /60 second limit/,
+  );
+  assert.equal(validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'video', video_duration_sec: 60 }), true);
+});

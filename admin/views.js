@@ -458,6 +458,8 @@ export function socialPostsView(view = 'overview') {
       const privacy = h('select', { 'aria-label': 'TikTok privacy setting' },
         [h('option', { value: '' }, 'Choose privacy setting'), ...(tiktokCreator?.privacy_level_options || []).map(value => h('option', { value }, ({ PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' })[value] || value))]);
       const mediaType = h('select', { 'aria-label': 'TikTok media type' }, h('option', { value: 'photo' }, 'Photo post'), h('option', { value: 'video' }, 'Video post'));
+      const videoDuration = h('input', { type: 'number', min: 1, step: 1, 'aria-label': 'Video duration in seconds', placeholder: 'Enter video duration in seconds' });
+      const videoDurationField = h('div', {}, h('label', {}, 'Video duration (seconds)'), videoDuration, h('p', { class: 'help' }, 'TikTok allows up to ' + (tiktokCreator?.max_video_post_duration_sec || 'the creator-specific limit') + ' seconds for this account.'));
       mediaType.value = /\.(mp4|mov|webm)(?:$|\?)/i.test(media.value) ? 'video' : 'photo';
       const mediaPreview = h('img', { class: 'social-tiktok-media-preview', alt: (post.article_title || 'Article') + ' photo preview', loading: 'lazy' });
       const syncMediaPreview = () => {
@@ -465,7 +467,7 @@ export function socialPostsView(view = 'overview') {
         mediaPreview.hidden = !show;
         if (show && mediaPreview.src !== media.value) mediaPreview.src = media.value;
       };
-      media.addEventListener('input', syncMediaPreview);
+      media.addEventListener('input', () => { syncMediaPreview(); syncTikTokControls(); });
       mediaPreview.addEventListener('error', () => { mediaPreview.hidden = true; });
       syncMediaPreview();
       const allowComments = h('input', { type: 'checkbox', 'aria-label': 'Allow comments' });
@@ -477,9 +479,11 @@ export function socialPostsView(view = 'overview') {
       const commercialDisclosure = h('input', { type: 'checkbox', 'aria-label': 'Disclose commercial content' });
       const brandOrganic = h('input', { type: 'checkbox', 'aria-label': 'This promotes my own brand' });
       const brandContent = h('input', { type: 'checkbox', 'aria-label': 'This is branded content for another business' });
-      const commercialFields = h('div', { class: 'social-tiktok-commercial-fields', hidden: true },
-        h('label', { class: 'social-check' }, brandOrganic, ' Your brand'),
-        h('label', { class: 'social-check' }, brandContent, ' Branded content'));
+      const brandOrganicLabel = h('label', { class: 'social-check' }, brandOrganic, ' Your brand');
+      const brandContentLabel = h('label', { class: 'social-check', title: 'Branded content visibility cannot be set to private.' }, brandContent, ' Branded content');
+      const commercialFeedback = h('p', { class: 'help', hidden: true }, '');
+      const privacyNotice = h('p', { class: 'help', hidden: true }, 'Branded content visibility must be set to Everyone or Friends.');
+      const commercialFields = h('div', { class: 'social-tiktok-commercial-fields', hidden: true }, brandOrganicLabel, brandContentLabel, commercialFeedback, privacyNotice);
       const commercialDisclosureLabel = h('label', { class: 'social-check' }, commercialDisclosure, ' This content promotes a brand, product or service');
       const isAigc = h('input', { type: 'checkbox', 'aria-label': 'This content is AI-generated' });
       const isAigcLabel = h('label', { class: 'social-check' }, isAigc, ' This content is AI-generated');
@@ -489,6 +493,7 @@ export function socialPostsView(view = 'overview') {
       const consent = h('input', { type: 'checkbox', 'aria-label': 'Agree to TikTok posting terms' });
       const consentDeclaration = h('span', {}, "By posting, you agree to TikTok's Music Usage Confirmation.");
       const consentLabel = h('label', { class: 'social-check' }, consent, ' ', consentDeclaration);
+      let publishButton = null;
       const syncTikTokControls = () => {
         allowComments.disabled = Boolean(tiktokCreator?.comment_disabled);
         allowDuet.disabled = mediaType.value !== 'video' || Boolean(tiktokCreator?.duet_disabled);
@@ -497,10 +502,37 @@ export function socialPostsView(view = 'overview') {
         allowStitchLabel.hidden = mediaType.value !== 'video';
         isAigcLabel.hidden = mediaType.value === 'video' && !tiktokDirectPost;
         photoTitleField.hidden = mediaType.value !== 'photo';
+        videoDurationField.hidden = mediaType.value !== 'video' || !tiktokDirectPost;
         commercialFields.hidden = !commercialDisclosure.checked;
+        const privateVisibility = ['SELF_ONLY', 'FOLLOWER_OF_CREATOR'].includes(privacy.value);
+        brandContent.disabled = privateVisibility;
+        brandContentLabel.title = privateVisibility ? 'Branded content visibility must be set to Everyone or Friends.' : '';
+        for (const option of Array.from(privacy.options)) {
+          if (['SELF_ONLY', 'FOLLOWER_OF_CREATOR'].includes(option.value)) {
+            option.disabled = brandContent.checked;
+            option.title = brandContent.checked ? 'Branded content visibility must be set to Everyone or Friends.' : '';
+          }
+        }
+        privacyNotice.hidden = !commercialDisclosure.checked || !privateVisibility;
+        commercialFeedback.hidden = !commercialDisclosure.checked;
+        commercialFeedback.textContent = brandContent.checked
+          ? "Your photo/video will be labeled as 'Paid partnership'."
+          : brandOrganic.checked
+            ? "Your photo/video will be labeled as 'Promotional content'."
+            : 'You need to indicate if your content promotes yourself, a third party, or both.';
         consentDeclaration.textContent = brandContent.checked
           ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation."
           : "By posting, you agree to TikTok's Music Usage Confirmation.";
+        if (publishButton) {
+          const maxDuration = Number(tiktokCreator?.max_video_post_duration_sec || 0);
+          const enteredDuration = Number(videoDuration.value);
+          const invalidVideoDuration = tiktokDirectPost && mediaType.value === 'video' && (!maxDuration || !enteredDuration || enteredDuration > maxDuration);
+          const invalidDisclosure = tiktokDirectPost && commercialDisclosure.checked && !brandOrganic.checked && !brandContent.checked;
+          const invalidPrivacy = tiktokDirectPost && !tiktokCreator?.privacy_level_options?.includes(privacy.value);
+          const invalidTitle = mediaType.value === 'photo' && !photoTitle.value.trim();
+          const invalidMedia = !media.value || !/^https:\/\//i.test(media.value);
+          publishButton.disabled = !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload) || invalidDisclosure || invalidPrivacy || invalidTitle || invalidMedia || !consent.checked || invalidVideoDuration;
+        }
       };
       commercialDisclosure.addEventListener('change', () => {
         if (!commercialDisclosure.checked) { brandOrganic.checked = false; brandContent.checked = false; }
@@ -508,8 +540,11 @@ export function socialPostsView(view = 'overview') {
       });
       brandOrganic.addEventListener('change', syncTikTokControls);
       brandContent.addEventListener('change', syncTikTokControls);
+      privacy.addEventListener('change', syncTikTokControls);
+      consent.addEventListener('change', syncTikTokControls);
+      photoTitle.addEventListener('input', syncTikTokControls);
+      videoDuration.addEventListener('input', syncTikTokControls);
       mediaType.addEventListener('change', () => { syncTikTokControls(); syncMediaPreview(); });
-      syncTikTokControls();
       const save = async next => {
         try {
           const updated = await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, ...(['linkedin'].includes(post.platform) ? {} : { media_url: media.value }), ...(next ? { status: next } : {}) });
@@ -526,13 +561,20 @@ export function socialPostsView(view = 'overview') {
         if (!consent.checked) return toast('Confirm TikTok’s posting declaration before continuing.', 'bad');
         if (tiktokDirectPost && commercialDisclosure.checked && !brandOrganic.checked && !brandContent.checked) return toast('Choose whether this promotes Your brand or Branded content.', 'bad');
         if (mediaType.value === 'photo' && !photoTitle.value.trim()) return toast('Add a title for this TikTok photo post.', 'bad');
+        if (tiktokDirectPost && mediaType.value === 'video') {
+          const maxDuration = Number(tiktokCreator?.max_video_post_duration_sec || 0);
+          const enteredDuration = Number(videoDuration.value);
+          if (!maxDuration || !enteredDuration || enteredDuration > maxDuration) return toast('Enter a video duration within TikTok’s ' + (maxDuration || 'creator-specific') + ' second limit.', 'bad');
+        }
         try {
           await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, media_url: media.value, status: 'approved' });
-          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value, title: photoTitle.value.trim(), description: caption.value, brand_content: commercialDisclosure.checked && brandContent.checked, brand_organic: commercialDisclosure.checked && brandOrganic.checked } : {}), media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, is_aigc: isAigc.checked, consent: true });
+          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value, brand_content: commercialDisclosure.checked && brandContent.checked, brand_organic: commercialDisclosure.checked && brandOrganic.checked } : {}), title: photoTitle.value.trim(), description: caption.value, commercial_disclosure: commercialDisclosure.checked, video_duration_sec: mediaType.value === 'video' ? Number(videoDuration.value) : undefined, media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, is_aigc: isAigc.checked, consent: true });
           toast(result.data.mode === 'inbox' ? 'Sent to TikTok inbox. Open the notification to finish publishing.' : result.data.pending ? 'TikTok accepted the post. Processing has started.' : 'TikTok post submitted.', 'ok');
           await load();
         } catch (e) { toast(e.message || 'TikTok publishing failed', 'bad'); await load(); }
       };
+      publishButton = h('button', { class: 'btn primary', disabled: true, onclick: publishTikTok }, tiktokDirectPost ? 'Review & publish to TikTok' : 'Send to TikTok inbox');
+      syncTikTokControls();
       return h('article', { class: 'social-queue-card' },
         h('div', { class: 'social-queue-card-head' },
           ['draft','approved'].includes(post.status) && !post.scheduled_at ? h('label', { class: 'social-post-select' }, h('input', { type: 'checkbox', checked: selectedPostIds.has(post.id), 'aria-label': 'Select ' + (post.article_title || 'post') + ' for bulk publishing', onchange: e => { if (e.target.checked) selectedPostIds.add(post.id); else selectedPostIds.delete(post.id); updateSelectedPublishButton(); } }), 'Select') : null,
@@ -556,6 +598,7 @@ export function socialPostsView(view = 'overview') {
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
           h('p', { class: 'help' }, "Cloudinary media is delivered through this portfolio's own domain. Verify the portfolio domain or URL prefix once in TikTok Developer → URL properties. For other media hosts, verify that exact host; TikTok does not follow redirects."),
           tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy, commercialDisclosureLabel, commercialFields) : null,
+          videoDurationField,
           allowCommentsLabel, allowDuetLabel, allowStitchLabel,
           isAigcLabel,
           consentLabel,
@@ -568,7 +611,7 @@ export function socialPostsView(view = 'overview') {
         h('div', { class: 'social-queue-actions' },
           h('button', { class: 'btn', onclick: showHistory }, 'Delivery history'),
           h('button', { class: 'btn', onclick: () => save(null) }, 'Save draft'),
-          post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? h('button', { class: 'btn primary', disabled: !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload), onclick: publishTikTok }, tiktokDirectPost ? 'Review & publish to TikTok' : 'Send to TikTok inbox') : null,
+          post.platform === 'tiktok' && !['publishing','published'].includes(post.status) ? publishButton : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && ['draft','failed'].includes(post.status) ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this post to ' + post.platform + '? It will be sent to the connected account now.', 'Publish post')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform !== 'linkedin' && post.platform !== 'tiktok' && post.status === 'approved' && !post.scheduled_at ? h('button', { class: 'btn primary', onclick: async () => { if (!await confirmBox('Publish this approved post to ' + post.platform + '? This sends it to the connected account.', 'Publish now')) return; try { const r = await api('POST', '/social/posts/' + post.id + '/publish', {}); toast(r.data.pending ? 'Provider accepted the post; processing is pending.' : 'Post published successfully.', 'ok'); await load(); } catch (e) { toast(e.message || 'Publishing failed', 'bad'); await load(); } } }, 'Publish now') : null,
           post.platform === 'tiktok' && post.status === 'publishing' ? h('button', { class: 'btn', onclick: async () => { try { const r = await api('GET', '/social/posts/' + post.id + '/status'); toast(r.data.message || ('TikTok status: ' + r.data.status), r.data.status === 'failed' ? 'bad' : 'ok'); await load(); } catch (e) { toast(e.message || 'Could not check TikTok status', 'bad'); } } }, 'Check TikTok status') : null,

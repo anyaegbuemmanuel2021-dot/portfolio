@@ -346,13 +346,13 @@ test('TikTok video.upload supports sending a photo carousel item to the TikTok i
   };
   try {
     const oauth = socialOAuthService(db, { security });
-    const result = await oauth.publish('tiktok', { caption: 'A portfolio photo', title: 'Article subtitle', description: 'Article title\\n\\nArticle summary and link', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', consent: true });
+    const result = await oauth.publish('tiktok', { caption: 'A portfolio photo', title: 'Article subtitle', description: 'Article summary Read the full article: https://portfolio.example/article', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', consent: true });
     assert.equal(calledUrl.pathname, '/v2/post/publish/content/init/');
     assert.equal(requestBody.post_mode, 'MEDIA_UPLOAD');
     assert.equal(requestBody.media_type, 'PHOTO');
     assert.deepEqual(requestBody.source_info.photo_images, ['https://media.example.com/cover.jpg']);
     assert.equal(requestBody.post_info.title, 'Article subtitle');
-    assert.equal(requestBody.post_info.description, 'Article title\\n\\nArticle summary and link');
+    assert.equal(requestBody.post_info.description, 'Article summary');
     assert.equal(result.mode, 'inbox');
   } finally { globalThis.fetch = oldFetch; }
 });
