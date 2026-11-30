@@ -207,28 +207,7 @@
   <script src="assets/js/site.js"></script>
   <script src="/assets/js/cms.js" defer></script>
 
-  <script>
-    // Theme toggle
-    (function(){
-      const saved = localStorage.getItem('theme') || 'dark';
-      document.documentElement.setAttribute('data-theme', saved);
-    })();
-    document.addEventListener('DOMContentLoaded', function() {
-      const btn = document.getElementById('themeToggle');
-      if(!btn) return;
-      function applyTheme(t) {
-        document.documentElement.setAttribute('data-theme', t);
-        localStorage.setItem('theme', t);
-        btn.innerHTML = t === 'dark' ? '<i class="fa-solid fa-moon" aria-hidden="true"></i>' : '<i class="fa-solid fa-sun" aria-hidden="true"></i>';
-        btn.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-      }
-      applyTheme(localStorage.getItem('theme') || 'dark');
-      btn.addEventListener('click', function() {
-        const cur = document.documentElement.getAttribute('data-theme');
-        applyTheme(cur === 'dark' ? 'light' : 'dark');
-      });
-    });
-  </script>
+  <script src="/assets/js/theme.js?v=1"></script>
   <script src="/assets/js/emoji-icons.js" defer></script>
 </body>
 </html>
