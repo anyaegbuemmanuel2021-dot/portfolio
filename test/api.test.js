@@ -647,6 +647,10 @@ test('page content records are managed by admins and exposed only when published
     title: 'Database-managed heading',
     seo_title: 'Database-managed SEO title',
     seo_description: 'Database-managed SEO description.',
+    image_url: 'https://example.com/page-image.png',
+    image_alt: 'Page image',
+    button_text: 'Open projects',
+    button_url: '/projects.html',
     body: '<script>alert(1)</script>\n\n**Database-managed body text.**',
     data: JSON.stringify({ button_text: 'Learn more', button_url: '/projects.html' }),
     sort_order: 999,
@@ -662,6 +666,9 @@ test('page content records are managed by admins and exposed only when published
     assert.equal(block.title, 'Database-managed heading');
     assert.equal(block.seo_title, 'Database-managed SEO title');
     assert.equal(block.seo_description, 'Database-managed SEO description.');
+    assert.equal(block.image_url, 'https://example.com/page-image.png');
+    assert.equal(block.button_text, 'Open projects');
+    assert.equal(block.button_url, '/projects.html');
     assert.ok(block.body_html.includes('&lt;script&gt;'));
     assert.equal(block.body_html.includes('<script>'), false);
     assert.ok(block.body_html.includes('<strong>Database-managed body text.</strong>'));
