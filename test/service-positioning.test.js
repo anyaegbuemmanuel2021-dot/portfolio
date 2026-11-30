@@ -45,3 +45,12 @@ test('public service lists and contact options stay connected to the same admin-
   assert.match(cms, /function renderServiceOptions\(rows\)/);
   assert.match(cms, /renderServices\(data\.services \|\| \[\]\); renderHomeServices\(data\.services \|\| \[\]\); renderServiceOptions\(data\.services \|\| \[\]\)/);
 });
+
+test('article metadata and fallback footers use web-development positioning', () => {
+  const articles = read('public/articles.html');
+  const article = read('public/article.html');
+  for (const [page, html] of [['articles', articles], ['article', article]]) {
+    assert.doesNotMatch(html, /Frontend Developer|frontend and backend development|frontend development/i, page + ' metadata and footer should use web-development positioning');
+    assert.match(html, /Web Development · Web Applications · Digital Content/);
+  }
+});
