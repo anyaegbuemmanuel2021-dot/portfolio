@@ -338,7 +338,8 @@ export function socialPostsView(view = 'overview') {
       }
 
       if (platform === 'tiktok') {
-        const state = connection.last_error ? { label: 'Needs attention', tone: 'danger' } :
+        const state = connection.reconnect_required ? { label: 'Reconnect required', tone: 'danger' } :
+          connection.last_error ? { label: 'Needs attention', tone: 'danger' } :
           connection.connected ? { label: 'Creator connected', tone: 'success' } :
           connection.configured ? { label: 'Ready to connect', tone: 'neutral' } : { label: 'Setup required', tone: 'warning' };
         const mode = tiktokDirectPost ? 'Direct Post scope available — creator review and consent are still required for every post.' :
@@ -352,7 +353,7 @@ export function socialPostsView(view = 'overview') {
           connection.last_error ? h('p', { class: 'err' }, connection.last_error) : null,
           tiktokCreatorError ? h('p', { class: 'err' }, tiktokCreatorError) : null);
         const actions = [
-          h('button', { class: 'btn primary', disabled: !connection.configured, onclick: () => { if (connection.configured) location.href = '/api/integrations/tiktok/connect'; } }, connection.connected ? 'Reconnect' : 'Connect TikTok'),
+          h('button', { class: 'btn primary', disabled: !connection.configured, onclick: () => { if (connection.configured) location.href = '/api/integrations/tiktok/connect'; } }, connection.connected || connection.reconnect_required ? 'Reconnect TikTok' : 'Connect TikTok'),
           connection.connected ? h('button', { class: 'btn danger', onclick: async () => { if (await confirmBox('Disconnect TikTok? You will need to connect again before publishing.', 'Disconnect')) { try { await api('POST', '/integrations/tiktok/disconnect', {}); toast('TikTok disconnected', 'ok'); await load(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Disconnect') : null
         ].filter(Boolean);
         return channelCard(platform, 'TikTok', 'Prepare content here, then review and complete publishing with the creator in TikTok.', state,
