@@ -645,6 +645,8 @@ test('page content records are managed by admins and exposed only when published
     page_key: 'about',
     section_key: 'database-migration-test',
     title: 'Database-managed heading',
+    seo_title: 'Database-managed SEO title',
+    seo_description: 'Database-managed SEO description.',
     body: '<script>alert(1)</script>\n\n**Database-managed body text.**',
     data: JSON.stringify({ button_text: 'Learn more', button_url: '/projects.html' }),
     sort_order: 999,
@@ -658,6 +660,8 @@ test('page content records are managed by admins and exposed only when published
     assert.ok(block);
     assert.equal(block.page_key, 'about');
     assert.equal(block.title, 'Database-managed heading');
+    assert.equal(block.seo_title, 'Database-managed SEO title');
+    assert.equal(block.seo_description, 'Database-managed SEO description.');
     assert.ok(block.body_html.includes('&lt;script&gt;'));
     assert.equal(block.body_html.includes('<script>'), false);
     assert.ok(block.body_html.includes('<strong>Database-managed body text.</strong>'));
