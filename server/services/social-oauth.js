@@ -20,7 +20,11 @@ const providerKeys = {
 const safeJson = async response => response.json().catch(() => ({}));
 const tiktokApiError = (response, data, fallback) => {
   const details = data?.error || {};
-  const error = new Error(details.message || data?.message || fallback + ' (HTTP ' + response.status + ')');
+  let message = details.message || data?.message || fallback + ' (HTTP ' + response.status + ')';
+  if (details.code === 'unaudited_client_can_only_post_to_private_accounts') {
+    message = 'TikTok rejected Direct Post because the app associated with this access token is not recognised as having passed the Content Posting API Direct Post audit. Verify that the Direct Post audit is approved for the same TikTok app whose client key is configured as TIKTOK_CLIENT_KEY in Render. The app Production status being Live is a separate review and does not replace the Direct Post audit. If the Render client key was changed after this TikTok account was connected, reconnect the account after confirming the audited app key.';
+  }
+  const error = new Error(message);
   error.providerCode = details.code && details.code !== 'ok' ? String(details.code) : null;
   error.providerLogId = details.log_id || details.logId || null;
   error.providerHttpStatus = Number(response.status) || null;
