@@ -297,6 +297,15 @@
       }
       if (block.seo_title) document.title = String(block.seo_title);
       if (block.seo_description) $('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_description)); });
+      if (block.canonical_url) {
+        var canonicalUrl = normalizeHttpUrl(block.canonical_url);
+        if (canonicalUrl) {
+          var canonicalLink = $('link[rel="canonical"]');
+          if (!canonicalLink) { canonicalLink = document.createElement('link'); canonicalLink.rel = 'canonical'; document.head.appendChild(canonicalLink); }
+          canonicalLink.href = canonicalUrl;
+          $('meta[property="og:url"]').forEach(function (meta) { meta.setAttribute('content', canonicalUrl); });
+        }
+      }
     });
     var settings = data.settings || {}; if (settings.site_title) document.title = safeCopy(settings.site_title); applySettings(settings); renderTestimonials(data.testimonials || []);
   }
