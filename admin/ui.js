@@ -67,11 +67,11 @@ export function form(fields, values = {}, { pickImage } = {}) {
   const inputs = {}, errs = {}; const el = h('div', {});
   for (const f of fields) {
     const id = 'f_' + f.k + Math.random().toString(36).slice(2, 6); let inp; const v = values[f.k];
-    if (f.type === 'textarea') inp = h('textarea', { id, rows: f.rows || 4, value: v ?? '' });
+    if (f.type === 'textarea') inp = h('textarea', { id, name: f.k, rows: f.rows || 4, value: v ?? '' });
     else if (f.type === 'bool') inp = h('input', { id, type: 'checkbox', checked: v === undefined ? f.def ?? false : !!v });
-    else if (f.type === 'select') inp = h('select', { id }, f.options.map(o => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return h('option', { value: val, selected: String(v ?? f.def ?? '') === String(val) }, lab); }));
+    else if (f.type === 'select') inp = h('select', { id, name: f.k }, f.options.map(o => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return h('option', { value: val, selected: String(v ?? f.def ?? '') === String(val) }, lab); }));
     else if (f.type === 'datetime') inp = h('input', { id, type: 'datetime-local', value: v ? new Date(v).toISOString().slice(0, 16) : '' });
-    else inp = h('input', { id, type: f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'password' ? 'password' : 'text', value: v ?? '', inputmode: f.type === 'number' ? 'numeric' : undefined, autocomplete: f.type === 'password' ? 'new-password' : 'off', maxlength: f.max });
+    else inp = h('input', { id, name: f.k, type: f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'password' ? 'password' : 'text', value: v ?? '', inputmode: f.type === 'number' ? 'numeric' : undefined, autocomplete: f.type === 'password' ? 'new-password' : 'off', maxlength: f.max });
     const imagePreview = f.type === 'image' ? h('img', { class: 'field-image-preview', alt: 'Selected image preview', hidden: true }) : null;
     const updateImagePreview = () => { if (!imagePreview) return; const url = String(inp.value || '').trim(); if (!url) { imagePreview.hidden = true; imagePreview.removeAttribute('src'); return; } imagePreview.src = (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('//') || url.startsWith('/')) ? url : '/' + (url.startsWith('./') ? url.slice(2) : url); imagePreview.hidden = false; };
     if (imagePreview) { inp.addEventListener('input', updateImagePreview); inp.addEventListener('change', updateImagePreview); updateImagePreview(); }
