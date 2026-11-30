@@ -305,6 +305,9 @@ export async function seed(db) {
   // Database-managed copy for public pages. Existing administrator edits are never overwritten.
   const pageContentDefaults = [
     { page_key: 'home', section_key: 'featured-projects-intro', title: '', body: 'A growing portfolio of web development projects, including application platforms and clearly labelled website demonstrations.' },
+    { page_key: 'articles', section_key: 'hero', title: 'Articles', body: '' },
+    { page_key: 'articles', section_key: 'rss-intro', title: 'Follow my writing', body: 'Get new public articles in your RSS reader as soon as they are published.\n\nCopy this address into Feedly, Inoreader, or another RSS reader to follow new articles.' },
+    { page_key: 'articles', section_key: 'external-feed', title: 'More from the tech community', body: 'Selected articles from independent technology publications. This section is separate from my own writing.' },
     { page_key: 'resume', section_key: 'document', title: 'Anyaegbu Emmanuel Ikenna', body: `**Web Developer · Digital Content Creator**
 
 Computer Science student focused on web development, building responsive websites and web applications. My project experience includes work across web development interfaces, backend services and application functionality. I also create AI-assisted videos, promotional content and digital assets for brands.
