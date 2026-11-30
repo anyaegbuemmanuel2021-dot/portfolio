@@ -18,9 +18,14 @@ const providerKeys = {
   tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
 };
 const safeJson = async response => response.json().catch(() => ({}));
+const tiktokErrorDetails = data => data?.error || data?.data?.error || {};
+const hasTikTokApiError = data => {
+  const code = tiktokErrorDetails(data).code;
+  return Boolean(code && code !== 'ok');
+};
 const tiktokApiError = (response, data, fallback) => {
-  const details = data?.error || {};
-  let message = details.message || data?.message || fallback + ' (HTTP ' + response.status + ')';
+  const details = tiktokErrorDetails(data);
+  let message = details.message || data?.message || data?.data?.message || fallback + ' (HTTP ' + response.status + ')';
   if (details.code === 'unaudited_client_can_only_post_to_private_accounts') {
     message = 'TikTok rejected Direct Post because the app associated with this access token is not recognised as having passed the Content Posting API Direct Post audit. Verify that the Direct Post audit is approved for the same TikTok app whose client key is configured as TIKTOK_CLIENT_KEY in Render. The app Production status being Live is a separate review and does not replace the Direct Post audit. If the Render client key was changed after this TikTok account was connected, reconnect the account after confirming the audited app key.';
   }
@@ -332,7 +337,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       body: '{}', signal: AbortSignal.timeout(15000),
     });
     const data = await safeJson(response);
-    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok creator settings could not be retrieved');
+    if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok creator settings could not be retrieved');
     return data.data || {};
   }
   async function publishStatus(provider, providerPostId) {
@@ -343,7 +348,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       body: JSON.stringify({ publish_id: providerPostId }), signal: AbortSignal.timeout(15000),
     });
     const data = await safeJson(response);
-    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok publication status could not be retrieved');
+    if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok publication status could not be retrieved');
     const status = data.data?.status || 'PROCESSING';
     return { status, detail: data.data?.fail_reason || null, url: data.data?.share_url || null, published: status === 'PUBLISH_COMPLETE', failed: status === 'FAILED' };
   }
@@ -403,7 +408,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
           ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO', is_aigc: isAigc === true }
           : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
         const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-        const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
+        const data = await safeJson(response); if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
         return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
       }
       const postInfo = isPhoto ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000) } : { title: cleanTikTokCopy(title || text).slice(0, 2200) };
@@ -414,7 +419,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'MEDIA_UPLOAD', media_type: 'PHOTO', is_aigc: isAigc === true }
         : { source_info: { source: 'PULL_FROM_URL', video_url: media } };
       const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-      const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok inbox upload initialization failed');
+      const data = await safeJson(response); if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok inbox upload initialization failed');
       return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'inbox', message: 'Content sent to your TikTok inbox. Open the TikTok notification to review, edit and finish publishing.' };
     }
     throw new HttpError(404, 'Unsupported social platform');
