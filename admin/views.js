@@ -76,78 +76,94 @@ function articleList() {
   load(); return root;
 }
 async function generateArticleInstrumental() {
-  // A locally synthesized, polyphonic piano-style performance. No API or paid model.
-  const sampleRate = 22050, seconds = 20, total = sampleRate * seconds;
-  const mix = new Float32Array(total);
-  const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
-  const addNote = (midi, start, duration, velocity = 0.5) => {
-    const hz = midiHz(midi), from = Math.max(0, Math.floor(start * sampleRate));
-    const length = Math.min(Math.floor(duration * sampleRate), total - from);
-    if (length <= 0) return;
-    // Harmonic partials plus a short hammer transient approximate a soft piano key.
-    const partials = [1, 0.48, 0.24, 0.13, 0.075, 0.042, 0.022];
+  // Original cinematic ambient instrumental: felt-piano-like keys, warm sustained strings,
+  // soft bass and a delicate top-line. Entirely local; no paid API or copied recording.
+  const sampleRate = 24000, seconds = 24, frames = sampleRate * seconds;
+  const left = new Float32Array(frames), right = new Float32Array(frames);
+  const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+  const addVoice = (midi, start, duration, velocity, voice = 'piano', pan = 0) => {
+    const from = Math.max(0, Math.floor(start * sampleRate));
+    const count = Math.min(Math.floor(duration * sampleRate), frames - from);
+    if (count <= 0) return;
+    const f = hz(midi), partials = voice === 'piano'
+      ? [1, .52, .29, .16, .09, .045, .022]
+      : voice === 'strings' ? [1, .32, .18, .09, .045] : [1, .18, .06];
     const phases = partials.map(() => Math.random() * Math.PI * 2);
-    const decay = 2.0 + Math.max(0, midi - 60) * 0.018;
-    for (let i = 0; i < length; i++) {
-      const t = i / sampleRate;
-      const attack = Math.min(1, t / 0.009);
-      const envelope = attack * (0.76 * Math.exp(-decay * t) + 0.24 * Math.exp(-0.72 * t));
+    const attack = voice === 'strings' ? .42 : voice === 'pad' ? .22 : .008;
+    const decay = voice === 'piano' ? 1.45 + Math.max(0, midi - 60) * .012 : .16;
+    const sustain = voice === 'piano' ? .22 : .72;
+    const release = voice === 'strings' ? .8 : .28;
+    const lpan = Math.sqrt((1 - pan) * .5), rpan = Math.sqrt((1 + pan) * .5);
+    for (let i = 0; i < count; i++) {
+      const t = i / sampleRate, remain = (count - i) / sampleRate;
+      const env = Math.min(1, t / attack) * (voice === 'piano'
+        ? (.78 * Math.exp(-decay * t) + .22 * Math.exp(-.32 * t))
+        : (sustain + (1 - sustain) * Math.exp(-.9 * t)) * Math.min(1, remain / release));
       let tone = 0;
       for (let p = 0; p < partials.length; p++) {
-        const harmonic = p + 1;
-        const inharmonic = harmonic * Math.sqrt(1 + 0.00012 * harmonic * harmonic);
-        tone += partials[p] * Math.sin(2 * Math.PI * hz * inharmonic * t + phases[p]);
+        const h = p + 1;
+        const detune = voice === 'strings' && p > 0 ? 1 + (p % 2 ? .0018 : -.0012) : 1;
+        tone += partials[p] * Math.sin(2 * Math.PI * f * h * detune * t + phases[p]);
       }
-      const hammer = Math.exp(-t * 95) * Math.sin(2 * Math.PI * hz * 5.2 * t) * 0.12;
-      mix[from + i] += (tone * envelope + hammer) * velocity * 0.105;
+      const fundamental = voice === 'bass' ? Math.sin(2 * Math.PI * f * t) : 0;
+      const hammer = voice === 'piano' ? Math.exp(-t * 110) * Math.sin(2 * Math.PI * f * 5.1 * t) * .10 : 0;
+      const value = (tone + fundamental * .7 + hammer) * env * velocity;
+      left[from + i] += value * lpan;
+      right[from + i] += value * rpan;
     }
   };
-
-  // Warm C-major / A-minor progression with distinct bass, chord and melody voices.
-  const bars = [
-    { bass: 36, chord: [48, 52, 55, 59], arp: [60, 64, 67, 71], melody: [76, 79, 84, 83, 79, 76, 72, 76] },
-    { bass: 33, chord: [45, 48, 52, 55], arp: [57, 60, 64, 67], melody: [81, 79, 76, 72, 76, 79, 84, 79] },
-    { bass: 29, chord: [41, 45, 48, 52], arp: [53, 57, 60, 64], melody: [77, 81, 84, 81, 79, 77, 72, 74] },
-    { bass: 31, chord: [43, 47, 50, 55], arp: [55, 59, 62, 67], melody: [79, 83, 86, 83, 81, 79, 74, 79] }
+  const progression = [
+    { bass: 36, chord: [60,64,67,71], arp: [72,76,79,83], melody: [84,83,79,76,79,76,72,76] },
+    { bass: 33, chord: [57,60,64,67], arp: [69,72,76,79], melody: [81,79,76,72,76,79,84,83] },
+    { bass: 41, chord: [53,57,60,64], arp: [65,69,72,76], melody: [81,84,81,79,76,79,81,84] },
+    { bass: 43, chord: [55,59,62,67], arp: [67,71,74,79], melody: [83,86,83,79,81,79,74,79] },
+    { bass: 36, chord: [60,64,67,71], arp: [72,76,79,83], melody: [84,88,86,83,79,83,79,76] },
+    { bass: 33, chord: [57,60,64,67], arp: [69,72,76,79], melody: [81,84,83,79,76,79,76,72] },
+    { bass: 41, chord: [53,57,60,64], arp: [65,69,72,76], melody: [81,84,88,84,81,79,76,79] },
+    { bass: 43, chord: [55,59,62,67], arp: [67,71,74,79], melody: [83,86,83,79,76,79,76,72] }
   ];
-  const barLength = 5;
-  bars.forEach((bar, b) => {
-    const base = b * barLength;
-    // Low left-hand bass notes, gently repeated.
-    addNote(bar.bass, base, 2.2, 0.48);
-    addNote(bar.bass + 12, base + 2.5, 1.7, 0.26);
-    // Soft block chords establish the harmony.
-    addNote(bar.chord[0], base + 0.02, 1.35, 0.22);
-    addNote(bar.chord[1], base + 0.02, 1.35, 0.19);
-    addNote(bar.chord[2], base + 0.02, 1.35, 0.18);
-    addNote(bar.chord[3], base + 0.02, 1.35, 0.16);
-    addNote(bar.chord[0], base + 2.52, 1.2, 0.16);
-    addNote(bar.chord[1], base + 2.52, 1.2, 0.15);
-    addNote(bar.chord[2], base + 2.52, 1.2, 0.14);
-    // Moving right-hand arpeggios and a separate upper melody.
-    for (let n = 0; n < 8; n++) {
-      const t = base + n * 0.625;
-      addNote(bar.arp[n % 4] + (n >= 4 ? 12 : 0), t, 0.72, n % 2 ? 0.25 : 0.32);
-      if (n % 2 === 0) addNote(bar.melody[n], t + 0.12, 0.92, 0.36 + (n % 4) * 0.025);
+  progression.forEach((bar, index) => {
+    const base = index * 3;
+    // Slow, wide string bed under the piano harmony.
+    bar.chord.forEach((note, i) => addVoice(note - 12, base, 3.15, .075 - i * .006, 'strings', (i - 1.5) * .42));
+    addVoice(bar.bass, base, 2.6, .16, 'bass', -.18);
+    addVoice(bar.bass + 12, base + 1.52, 1.25, .075, 'bass', .12);
+    // Broken-chord piano pattern, alternating stereo placement.
+    for (let step = 0; step < 8; step++) {
+      const at = base + step * .375;
+      addVoice(bar.arp[step % 4] + (step > 3 ? 12 : 0), at, .78, step % 2 ? .115 : .145, 'piano', step % 2 ? .24 : -.24);
+      if (step === 0 || step === 4) {
+        bar.chord.slice(0, 3).forEach((note, j) => addVoice(note, at, 1.25, .055, 'piano', (j - 1) * .28));
+      }
+      if (step === 2 || step === 6) addVoice(bar.melody[step], at + .08, .88, .105, 'piano', .12);
     }
+    // A restrained high-register answer phrase every second bar.
+    if (index % 2 === 1) [0, 2, 4, 6].forEach((step, j) =>
+      addVoice(bar.melody[step] + 12, base + step * .375 + .12, .72, .045, 'strings', .32));
   });
 
-  const pcm = new Int16Array(total);
-  for (let i = 0; i < total; i++) {
-    const t = i / sampleRate;
-    const fadeIn = Math.min(1, t / 0.8);
-    const fadeOut = Math.min(1, (seconds - t) / 2.2);
-    const sample = Math.tanh(mix[i] * 1.35) * fadeIn * fadeOut;
-    pcm[i] = Math.max(-1, Math.min(1, sample)) * 32767;
+  // Gentle stereo room reflections; short cross-channel echoes add depth without clouding the keys.
+  const dryL = left.slice(), dryR = right.slice();
+  for (let i = 900; i < frames; i++) {
+    left[i] += dryR[i - 900] * .105 + dryL[i - 4200] * .055;
+    right[i] += dryL[i - 900] * .105 + dryR[i - 4200] * .055;
   }
-
-  const wav = new ArrayBuffer(44 + pcm.length * 2), view = new DataView(wav);
+  let peak = 0;
+  for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+  const gain = peak > 0 ? .82 / peak : 1;
+  const wav = new ArrayBuffer(44 + frames * 4), view = new DataView(wav);
   const write = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
   write(0, 'RIFF'); view.setUint32(4, wav.byteLength - 8, true); write(8, 'WAVE'); write(12, 'fmt ');
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true); view.setUint16(34, 16, true); write(36, 'data'); view.setUint32(40, pcm.length * 2, true);
-  for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, pcm[i], true);
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 2, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true); view.setUint16(34, 16, true); write(36, 'data'); view.setUint32(40, frames * 4, true);
+  for (let i = 0; i < frames; i++) {
+    const fade = Math.min(1, i / (sampleRate * .9), (frames - i) / (sampleRate * 1.8));
+    const l = Math.tanh(left[i] * gain * 1.18) * fade;
+    const r = Math.tanh(right[i] * gain * 1.18) * fade;
+    view.setInt16(44 + i * 4, Math.max(-1, Math.min(1, l)) * 32767, true);
+    view.setInt16(46 + i * 4, Math.max(-1, Math.min(1, r)) * 32767, true);
+  }
   return new Blob([wav], { type: 'audio/wav' });
 }
 function articleEditor(id) {
