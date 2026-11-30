@@ -31,3 +31,14 @@ test('new published articles auto-post to connected enabled Facebook, Instagram 
   assert.equal(db.posts.get('tiktok').media_url, 'https://cdn.example.com/article.jpg');
   assert.equal(db.posts.get('tiktok').media_kind, 'photo');
 });
+
+
+test('TikTok article photo captions contain the article excerpt without external links or promotional calls to action', async () => {
+  const db = publishingDb();
+  const social = socialService(db);
+  await social.enqueueArticle('article-1');
+  const post = db.posts.get('tiktok');
+  assert.equal(post.caption, 'A useful article excerpt');
+  assert.doesNotMatch(post.caption, /https?:\\/\\//i);
+  assert.doesNotMatch(post.caption, /read the full article/i);
+});
