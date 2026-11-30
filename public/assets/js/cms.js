@@ -296,8 +296,13 @@
         var image = $('[data-cms-image]', root);
         if (image) { var src = safeUrl(extra.image_url); if (src !== '#') { image.src = src; if (extra.image_alt) image.alt = String(extra.image_alt); } }
       }
-      if (block.seo_title) document.title = String(block.seo_title);
-      if (block.seo_description) $$('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_description)); });
+      if (block.seo_title) {
+        document.title = String(block.seo_title);
+        $('meta[property="og:title"], meta[name="twitter:title"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_title)); });
+      }
+      if (block.seo_description) {
+        $('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_description)); });
+      }
       if (block.canonical_url) {
         var canonicalUrl = normalizeHttpUrl(block.canonical_url);
         if (canonicalUrl) {
