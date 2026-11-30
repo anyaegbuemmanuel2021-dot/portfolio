@@ -11,7 +11,7 @@ export function tiktokMediaDeliveryUrl(mediaUrl, postId, { siteUrl = config.site
   try { media = new URL(String(mediaUrl || '')); } catch { throw new HttpError(422, 'TikTok media must use a valid public HTTPS URL.'); }
   if (media.protocol !== 'https:' || media.username || media.password) throw new HttpError(422, 'TikTok media must use a valid public HTTPS URL.');
   if (media.hostname.toLowerCase() !== 'res.cloudinary.com') return media.href;
-  if (!cloudName || !media.pathname.startsWith('/' + cloudName + '/') || !/^\/[^/]+\/(?:image|video)\/upload\//.test(media.pathname)) {
+  if (!cloudName || !media.pathname.startsWith('/' + cloudName + '/') || !isCloudinaryAssetPath(media.pathname, cloudName)) {
     throw new HttpError(422, 'This Cloudinary asset does not match the portfolio storage configuration.');
   }
   return siteUrl.replace(/\/+$/, '') + '/api/social/posts/' + encodeURIComponent(postId) + '/tiktok-media';
@@ -91,13 +91,13 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
     let source;
     try { source = new URL(String(mediaUrl || '')); } catch { throw new HttpError(404, 'TikTok media URL is unavailable.'); }
     const cloudName = config.storage.cloudinary.cloudName;
-    if (source.protocol !== 'https:' || source.hostname.toLowerCase() !== 'res.cloudinary.com' || !cloudName || !source.pathname.startsWith('/' + cloudName + '/') || !/^\/[^/]+\/(?:image|video)\/upload\//.test(source.pathname)) {
+    if (source.protocol !== 'https:' || source.hostname.toLowerCase() !== 'res.cloudinary.com' || !cloudName || !source.pathname.startsWith('/' + cloudName + '/') || !isCloudinaryAssetPath(source.pathname, cloudName)) {
       throw new HttpError(404, 'This TikTok media proxy only serves assets from the configured Cloudinary account.');
     }
     const response = await fetch(source.href, { redirect: 'error', headers: { Accept: 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm' }, signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new HttpError(502, 'Cloudinary could not deliver the TikTok media.');
     const contentType = String(response.headers.get('content-type') || '').split(';')[0].toLowerCase();
-    const image = /^\/[^/]+\/image\/upload\//.test(source.pathname);
+    const image = source.pathname.split('/')[2] === 'image';
     const allowedTypes = image ? ['image/jpeg', 'image/png', 'image/webp'] : ['video/mp4', 'video/quicktime', 'video/webm'];
     if (!allowedTypes.includes(contentType)) throw new HttpError(415, 'Cloudinary returned an unsupported TikTok media format.');
     const body = await readTikTokMedia(response);
