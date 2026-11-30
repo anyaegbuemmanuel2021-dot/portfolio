@@ -7,6 +7,11 @@ const isCloudinaryAssetPath = (pathname, cloudName) => {
   return parts[1] === cloudName && ['image', 'video'].includes(parts[2]) && parts[3] === 'upload' && parts.length > 4;
 };
 
+export function socialPublishFailureStatus(error) {
+  const providerStatus = Number(error?.providerHttpStatus);
+  return Number.isInteger(providerStatus) && providerStatus >= 400 && providerStatus < 500 ? providerStatus : 502;
+}
+
 export function tiktokMediaDeliveryUrl(mediaUrl, postId, { siteUrl = config.siteUrl, cloudName = config.storage.cloudinary.cloudName } = {}) {
   let media;
   try { media = new URL(String(mediaUrl || '')); } catch { throw new HttpError(422, 'TikTok media must use a valid public HTTPS URL.'); }
@@ -191,7 +196,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, new Date().toISOString(), row.id]);
       await social.recordEvent(row.id, 'publish_failed', { status: 'draft' }, { platform: row.platform, error: message, ...providerDetails });
       await auth.audit(ctx, 'publish_failed', 'social_post', row.id, { platform: row.platform, error: message, ...providerDetails });
-      throw new HttpError(502, message);
+      throw new HttpError(socialPublishFailureStatus(error), message);
     }
   });
 }
