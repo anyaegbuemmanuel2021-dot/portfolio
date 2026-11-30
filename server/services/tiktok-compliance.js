@@ -1,0 +1,22 @@
+import { HttpError } from '../lib/validate.js';
+
+export function validateTikTokPublishOptions(creator, body = {}) {
+  const privacyOptions = Array.isArray(creator?.privacy_level_options) ? creator.privacy_level_options : [];
+  if (!privacyOptions.includes(body.privacy_level)) {
+    throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
+  }
+  if (body.commercial_disclosure === true && body.brand_organic !== true && body.brand_content !== true) {
+    throw new HttpError(422, 'You need to indicate if your content promotes yourself, a third party, or both.');
+  }
+  if (body.brand_content === true && body.privacy_level === 'SELF_ONLY') {
+    throw new HttpError(422, 'Branded content visibility cannot be set to private. Choose Friends or Everyone.');
+  }
+  if (body.media_type === 'video') {
+    const maxDuration = Number(creator?.max_video_post_duration_sec || 0);
+    const videoDuration = Number(body.video_duration_sec || 0);
+    if (!maxDuration || !videoDuration || videoDuration > maxDuration) {
+      throw new HttpError(422, 'Enter a video duration within TikTok’s ' + (maxDuration || 'creator-specific') + ' second limit.');
+    }
+  }
+  return true;
+}
