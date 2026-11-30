@@ -49,11 +49,11 @@ export function validateInstagramApiOrigin(value) {
   return target.origin;
 }
 const cleanTikTokCopy = value => String(value || '')
-  .replace(/\\b(?:read|view)\\s+(?:the\\s+)?full\\s+article\\b\\s*:?/gi, ' ')
-  .replace(/\\b(?:read|view)\\s+more\\b\\s*:?/gi, ' ')
-  .replace(/https?:\\/\\/[^\\s<>()]+/gi, ' ')
-  .replace(/\\bwww\\.[^\\s<>()]+/gi, ' ')
-  .replace(/\\s+/g, ' ').trim();
+  .replace(/\b(?:read|view)\s+(?:the\s+)?full\s+article\b\s*:?/gi, ' ')
+  .replace(/\b(?:read|view)\s+more\b\s*:?/gi, ' ')
+  .replace(/https?:\/\/[^\s<>()]+/gi, ' ')
+  .replace(/\bwww\.[^\s<>()]+/gi, ' ')
+  .replace(/\s+/g, ' ').trim();
 const validMedia = value => {
   if (!value) return null;
   let url; try { url = new URL(String(value)); } catch { throw new HttpError(422, 'Media URL must be a public HTTPS URL'); }
