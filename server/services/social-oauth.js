@@ -18,6 +18,14 @@ const providerKeys = {
   tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
 };
 const safeJson = async response => response.json().catch(() => ({}));
+const tiktokApiError = (response, data, fallback) => {
+  const details = data?.error || {};
+  const error = new Error(details.message || data?.message || fallback + ' (HTTP ' + response.status + ')');
+  error.providerCode = details.code && details.code !== 'ok' ? String(details.code) : null;
+  error.providerLogId = details.log_id || details.logId || null;
+  error.providerHttpStatus = Number(response.status) || null;
+  return error;
+};
 const providerFetch = (url, options = {}) => fetch(url, { ...options, redirect: 'error' });
 const PROFILE_API_HOSTS = new Set(['graph.facebook.com', 'graph.instagram.com', 'api.x.com', 'open.tiktokapis.com']);
 
@@ -40,6 +48,12 @@ export function validateInstagramApiOrigin(value) {
   }
   return target.origin;
 }
+const cleanTikTokCopy = value => String(value || '')
+  .replace(/\b(?:read|view)\s+(?:the\s+)?full\s+article\b\s*:?/gi, ' ')
+  .replace(/\b(?:read|view)\s+more\b\s*:?/gi, ' ')
+  .replace(/https?:\/\/[^\s<>()]+/gi, ' ')
+  .replace(/\bwww\.[^\s<>()]+/gi, ' ')
+  .replace(/\s+/g, ' ').trim();
 const validMedia = value => {
   if (!value) return null;
   let url; try { url = new URL(String(value)); } catch { throw new HttpError(422, 'Media URL must be a public HTTPS URL'); }
@@ -314,7 +328,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       body: '{}', signal: AbortSignal.timeout(15000),
     });
     const data = await safeJson(response);
-    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok creator settings could not be retrieved');
+    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok creator settings could not be retrieved');
     return data.data || {};
   }
   async function publishStatus(provider, providerPostId) {
@@ -325,11 +339,11 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       body: JSON.stringify({ publish_id: providerPostId }), signal: AbortSignal.timeout(15000),
     });
     const data = await safeJson(response);
-    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok publication status could not be retrieved');
+    if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok publication status could not be retrieved');
     const status = data.data?.status || 'PROCESSING';
     return { status, detail: data.data?.fail_reason || null, url: data.data?.share_url || null, published: status === 'PUBLISH_COMPLETE', failed: status === 'FAILED' };
   }
-  async function publish(provider, { caption, mediaUrl, linkUrl, title, description, privacyLevel, mediaType, allowComments = false, allowDuet = false, allowStitch = false, consent = false }) {
+  async function publish(provider, { caption, mediaUrl, linkUrl, title, description, privacyLevel, mediaType, allowComments = false, allowDuet = false, allowStitch = false, brandContent = false, brandOrganic = false, isAigc = false, consent = false }) {
     const token = await accessToken(provider);
     const text = String(caption || '').trim().slice(0, provider === 'x' ? 280 : provider === 'tiktok' ? 4000 : 2200);
     if (provider === 'facebook') {
@@ -376,27 +390,27 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
         const allowedPrivacy = Array.isArray(creator.privacy_level_options) ? creator.privacy_level_options : [];
         if (!privacyLevel || !allowedPrivacy.includes(privacyLevel)) throw new HttpError(422, 'Choose one of the privacy options returned by TikTok before publishing.');
         const postInfo = isPhoto
-          ? { title: String(title || text).trim().slice(0, 90), description: String(description || text).trim().slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: false, brand_organic_toggle: false }
-          : { title: text.slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: false, brand_organic_toggle: false, is_aigc: false };
+          ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true }
+          : { title: cleanTikTokCopy(text).slice(0, 2200), privacy_level: privacyLevel, disable_comment: !allowComments || Boolean(creator.comment_disabled), disable_duet: !allowDuet || Boolean(creator.duet_disabled), disable_stitch: !allowStitch || Boolean(creator.stitch_disabled), brand_content_toggle: brandContent === true, brand_organic_toggle: brandOrganic === true, is_aigc: isAigc === true };
         const endpoint = isPhoto
           ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
           : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
         const payload = isPhoto
-          ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO' }
+          ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO', is_aigc: isAigc === true }
           : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
         const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-        const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok Direct Post initialization failed');
+        const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
         return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
       }
-      const postInfo = isPhoto ? { title: String(title || text).trim().slice(0, 90), description: String(description || text).trim().slice(0, 4000) } : { title: String(title || text).trim().slice(0, 2200) };
+      const postInfo = isPhoto ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000) } : { title: cleanTikTokCopy(title || text).slice(0, 2200) };
       const endpoint = isPhoto
         ? 'https://open.tiktokapis.com/v2/post/publish/content/init/'
         : 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/';
       const payload = isPhoto
-        ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'MEDIA_UPLOAD', media_type: 'PHOTO' }
+        ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'MEDIA_UPLOAD', media_type: 'PHOTO', is_aigc: isAigc === true }
         : { source_info: { source: 'PULL_FROM_URL', video_url: media } };
       const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-      const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw new Error(data.error?.message || 'TikTok inbox upload initialization failed');
+      const data = await safeJson(response); if (!response.ok || data.error?.code && data.error.code !== 'ok') throw tiktokApiError(response, data, 'TikTok inbox upload initialization failed');
       return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'inbox', message: 'Content sent to your TikTok inbox. Open the TikTok notification to review, edit and finish publishing.' };
     }
     throw new HttpError(404, 'Unsupported social platform');

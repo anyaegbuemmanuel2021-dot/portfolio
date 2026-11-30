@@ -73,3 +73,26 @@ test('social calendar combines scheduled article dates with actual platform post
   assert.equal(result.events[2].article_title, 'Future article');
   assert.equal(result.unscheduled_count, 4);
 });
+
+
+test('TikTok Cloudinary assets are served from the verified portfolio origin', async () => {
+  const { tiktokMediaDeliveryUrl } = await import('../server/routes/social-integrations.js');
+  const result = tiktokMediaDeliveryUrl(
+    'https://res.cloudinary.com/example-cloud/image/upload/v123/article.jpg',
+    'post-123',
+    { siteUrl: 'https://portfolio.example', cloudName: 'example-cloud' },
+  );
+  assert.equal(result, 'https://portfolio.example/api/social/posts/post-123/tiktok-media');
+});
+
+test('TikTok leaves non-Cloudinary media URLs unchanged and rejects a mismatched Cloudinary account', async () => {
+  const { tiktokMediaDeliveryUrl } = await import('../server/routes/social-integrations.js');
+  assert.equal(
+    tiktokMediaDeliveryUrl('https://media.example.com/article.jpg', 'post-123', { siteUrl: 'https://portfolio.example', cloudName: 'example-cloud' }),
+    'https://media.example.com/article.jpg',
+  );
+  assert.throws(
+    () => tiktokMediaDeliveryUrl('https://res.cloudinary.com/other-cloud/image/upload/a.jpg', 'post-123', { siteUrl: 'https://portfolio.example', cloudName: 'example-cloud' }),
+    /Cloudinary asset does not match/,
+  );
+});

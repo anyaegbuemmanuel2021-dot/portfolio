@@ -491,3 +491,61 @@ test('Instagram API host configuration is restricted to official Meta Graph orig
     assert.throws(() => validateInstagramApiOrigin(value), /Untrusted|Invalid/);
   }
 });
+
+
+test('TikTok Direct Post includes creator-selected commercial disclosure and AI-generated declaration', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-disclosure-test-secret-2026' });
+  db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
+  db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+  db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+  const oldFetch = globalThis.fetch;
+  let publishBody;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/creator_info/query/')) return { ok: true, status: 200, json: async () => ({ data: { privacy_level_options: ['PUBLIC_TO_EVERYONE'], comment_disabled: false } }) };
+    publishBody = JSON.parse(init.body);
+    return { ok: true, status: 200, json: async () => ({ data: { publish_id: 'direct-photo-disclosure' }, error: { code: 'ok' } }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    await oauth.publish('tiktok', {
+      caption: 'Article caption', title: 'Article subtitle', description: 'Article summary Read the full article: https://portfolio.example/article',
+      mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo',
+      privacyLevel: 'PUBLIC_TO_EVERYONE', consent: true,
+      brandContent: true, brandOrganic: false, isAigc: true,
+    });
+    assert.equal(publishBody.post_info.brand_content_toggle, true);
+    assert.equal(publishBody.post_info.brand_organic_toggle, false);
+    assert.equal(publishBody.is_aigc, true);
+    assert.equal(publishBody.post_info.title, 'Article subtitle');
+    assert.equal(publishBody.post_info.description, 'Article summary');
+  } finally { globalThis.fetch = oldFetch; }
+});
+
+test('TikTok API errors retain the provider code, log ID and HTTP status for diagnosis', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-tiktok-error-diagnostic-secret-2026' });
+  db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
+  db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
+  db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/creator_info/query/')) return { ok: true, status: 200, json: async () => ({ data: { privacy_level_options: ['SELF_ONLY'] } }) };
+    return { ok: true, status: 200, json: async () => ({ data: {}, error: {
+      code: 'url_ownership_unverified',
+      message: 'The URL ownership could not be verified.',
+      log_id: 'tiktok-diagnostic-log-123',
+    } }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    await assert.rejects(
+      () => oauth.publish('tiktok', { caption: 'Test', mediaUrl: 'https://media.example.com/cover.jpg', mediaType: 'photo', privacyLevel: 'SELF_ONLY', consent: true }),
+      error => error.providerCode === 'url_ownership_unverified'
+        && error.providerLogId === 'tiktok-diagnostic-log-123'
+        && error.providerHttpStatus === 200,
+    );
+  } finally { globalThis.fetch = oldFetch; }
+});
