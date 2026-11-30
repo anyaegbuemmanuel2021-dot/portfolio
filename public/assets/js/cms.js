@@ -246,7 +246,7 @@
       if (!pageTitle || pageTitle.indexOf('Anyaegbu Emmanuel') >= 0) document.title = safeCopy(settings.site_title);
     }
     if (settings.seo_default_description) {
-      $$('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', safeCopy(settings.seo_default_description)); });
+      $$$('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', safeCopy(settings.seo_default_description)); });
     }
     if (settings.canonical_base) {
       var canonicalBase = normalizeHttpUrl(settings.canonical_base);
@@ -254,7 +254,7 @@
         var canonical = $('link[rel="canonical"]');
         if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
         canonical.href = canonicalBase.replace(/\/$/, '') + location.pathname;
-        $$('meta[property="og:url"]').forEach(function (meta) { meta.setAttribute('content', canonical.href); });
+        $$$('meta[property="og:url"]').forEach(function (meta) { meta.setAttribute('content', canonical.href); });
       }
     }
     if (settings.footer_tagline) $$('.footer__tagline').forEach(function (el) { text(el, safeCopy(settings.footer_tagline)); });
@@ -296,14 +296,14 @@
         if (image) { var src = safeUrl(extra.image_url); if (src !== '#') { image.src = src; if (extra.image_alt) image.alt = String(extra.image_alt); } }
       }
       if (block.seo_title) document.title = String(block.seo_title);
-      if (block.seo_description) $('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_description)); });
+      if (block.seo_description) $$('meta[name="description"]').forEach(function (meta) { meta.setAttribute('content', String(block.seo_description)); });
       if (block.canonical_url) {
         var canonicalUrl = normalizeHttpUrl(block.canonical_url);
         if (canonicalUrl) {
           var canonicalLink = $('link[rel="canonical"]');
           if (!canonicalLink) { canonicalLink = document.createElement('link'); canonicalLink.rel = 'canonical'; document.head.appendChild(canonicalLink); }
           canonicalLink.href = canonicalUrl;
-          $('meta[property="og:url"]').forEach(function (meta) { meta.setAttribute('content', canonicalUrl); });
+          $$('meta[property="og:url"]').forEach(function (meta) { meta.setAttribute('content', canonicalUrl); });
         }
       }
     });
