@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { socialOAuthService } from '../server/services/social-oauth.js';
 import { oauthSecurity } from '../server/services/oauth-security.js';
+
+function bindTikTokTestClient(db) {
+  const clientKey = process.env.TIKTOK_CLIENT_KEY || 'tiktok-test-client';
+  process.env.TIKTOK_CLIENT_KEY = clientKey;
+  db.rows.set('social_oauth_tiktok_client_key_hash', createHash('sha256').update(clientKey).digest('hex'));
+}
 
 function memoryDb() {
   const rows = new Map();
@@ -309,6 +316,7 @@ test('TikTok OAuth requests the available inbox-upload scope by default and dire
 test('TikTok video.upload sends a creator-confirmed video to the TikTok inbox', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-upload-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.upload');
@@ -334,6 +342,7 @@ test('TikTok video.upload sends a creator-confirmed video to the TikTok inbox', 
 test('TikTok video.upload supports sending a photo carousel item to the TikTok inbox', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-photo-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.upload');
@@ -360,6 +369,7 @@ test('TikTok video.upload supports sending a photo carousel item to the TikTok i
 test('TikTok Direct Post validates creator privacy and sends a photo only after consent', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-direct-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'user.info.basic video.publish video.upload');
@@ -419,6 +429,7 @@ test('TikTok connection succeeds with video.upload when optional profile scope i
     assert.equal(profileRequested, false);
     assert.equal(status.connected, true);
     assert.equal(status.account_name, 'TikTok creator');
+    assert.equal(db.rows.get('social_oauth_tiktok_client_key_hash'), createHash('sha256').update('tiktok-test-client').digest('hex'));
     assert.deepEqual(status.granted_scopes, ['video.upload']);
   } finally {
     globalThis.fetch = oldFetch;
@@ -496,6 +507,7 @@ test('Instagram API host configuration is restricted to official Meta Graph orig
 test('TikTok Direct Post includes creator-selected commercial disclosure and AI-generated declaration', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-disclosure-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
@@ -526,6 +538,7 @@ test('TikTok Direct Post includes creator-selected commercial disclosure and AI-
 test('TikTok API errors retain the provider code, log ID and HTTP status for diagnosis', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-error-diagnostic-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
@@ -553,6 +566,7 @@ test('TikTok API errors retain the provider code, log ID and HTTP status for dia
 test('TikTok unaudited Direct Post rejection explains the separate audit and client-key checks', async () => {
   const db = memoryDb();
   const security = oauthSecurity(db, { secret: 'portfolio-tiktok-audit-rejection-test-secret-2026' });
+  bindTikTokTestClient(db);
   db.rows.set('social_oauth_tiktok_access_token_enc', security.encrypt('tiktok-test-token'));
   db.rows.set('social_oauth_tiktok_account_id', 'creator-open-id');
   db.rows.set('social_oauth_tiktok_granted_scopes', 'video.publish video.upload');
