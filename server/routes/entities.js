@@ -13,6 +13,7 @@ export const ENTITIES = {
   social_links: { perm: 'content', rev: 1, unique: 'platform', schema: { platform: T(40, true), url: { type: 'url', required: true, relative: false }, icon: T(60), ...common } },
   navigation_items: { perm: 'content', rev: 1, unique: 'label', schema: { label: T(60, true), url: { type: 'url', required: true }, location: { type: 'string', enum: ['header', 'footer'] }, ...common } },
   homepage_sections: { perm: 'content', rev: 1, unique: 'key', schema: { key: { type: 'string', required: true, max: 60, pattern: /^[a-z0-9_-]+$/ }, title: T(200), body: T(8000), data: T(8000), ...common } },
+  page_content: { perm: 'content', rev: 1, schema: { page_key: { type: 'string', required: true, max: 40, pattern: /^[a-z0-9_-]+$/ }, section_key: { type: 'string', required: true, max: 80, pattern: /^[a-z0-9_-]+$/ }, title: T(200), body: T(20000), data: T(20000), seo_title: T(120), seo_description: T(300), canonical_url: U, ...common } },
   article_categories: { perm: 'articles', slug: 'name', unique: 'name', schema: { name: T(80, true), slug: T(80), description: T(300) }, order: 'name ASC' },
   article_tags: { perm: 'articles', slug: 'name', unique: 'name', schema: { name: T(40, true), slug: T(60) }, order: 'name ASC' },
   media_folders: { perm: 'media', unique: 'name', timestamps: 'created', schema: { name: T(80, true), parent_id: T(40) }, order: 'name ASC' },
