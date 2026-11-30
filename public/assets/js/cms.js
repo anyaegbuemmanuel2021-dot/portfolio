@@ -329,24 +329,48 @@
     });
 
   }
-  // Remove the redundant project-directory block that appears after the footer
-  // on project detail and services pages. The real Projects page and its cards remain intact.
+  // Remove the redundant project case-study directory wherever it is injected.
+  // Match the visible heading text rather than assuming it is a particular heading tag.
   function removeFooterProjectDirectory() {
-    var path = location.pathname.toLowerCase();
-    var page = (document.body && document.body.getAttribute('data-page') || '').toLowerCase();
-    var isTargetPage = page === 'services' || page === 'projects' || /\\/projects\\//.test(path) || /\\/services(?:\\.html)?$/.test(path);
-    if (!isTargetPage) return;
-    var headingText = 'explore individual project case studies';
-    $('h1,h2,h3,h4').forEach(function (heading) {
-      if (String(heading.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase() !== headingText) return;
-      var block = heading.closest('section');
-      if (!block) block = heading.parentElement;
-      if (block) block.remove();
+    var phrase = 'explore individual project case studies';
+    var normalize = function (value) { return String(value || '').replace(/\\s+/g, ' ').trim().toLowerCase(); };
+    var candidates = Array.prototype.slice.call(document.body.querySelectorAll('*'));
+    var match = candidates.find(function (el) {
+      return el.children.length === 0 && normalize(el.textContent).indexOf(phrase) >= 0;
     });
+    if (!match) return false;
+
+    var target = match.closest('section, article, aside');
+    if (!target) {
+      var node = match;
+      while (node.parentElement && node.parentElement !== document.body) {
+        var parent = node.parentElement;
+        var content = normalize(parent.textContent);
+        if (content.indexOf(phrase) === 0 && content.length > phrase.length + 25) {
+          target = parent;
+          break;
+        }
+        node = parent;
+      }
+    }
+    if (!target && match.parentElement) target = match.parentElement;
+    if (target && target !== document.body && !target.matches('main, footer, body')) {
+      target.remove();
+      return true;
+    }
+    return false;
+  }
+
+  function watchForFooterProjectDirectory() {
+    removeFooterProjectDirectory();
+    if (!document.body || window.__aeiProjectDirectoryObserver) return;
+    var observer = new MutationObserver(function () { removeFooterProjectDirectory(); });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.__aeiProjectDirectoryObserver = observer;
   }
 
   async function init() {
-    removeFooterProjectDirectory();
+    watchForFooterProjectDirectory();
     // Render Free may briefly restart or wake while a visitor is opening the site.
     // Retry transient API failures instead of silently leaving the static fallback forever.
     var endpoint = base + '/api/content';
@@ -362,7 +386,7 @@
         var payload = await response.json();
         if (!payload || !payload.data) throw new Error('Portfolio content response was incomplete');
         apply(payload.data);
-        removeFooterProjectDirectory();
+        watchForFooterProjectDirectory();
         return;
       } catch (error) {
         lastError = error;
