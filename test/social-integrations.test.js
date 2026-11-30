@@ -10,6 +10,13 @@ test('TikTok provider 4xx errors remain actionable API errors instead of generic
   assert.equal(socialPublishFailureStatus(new Error('unexpected failure')), 502);
 });
 
+test('TikTok falls back to inbox upload only for the unaudited Direct Post restriction when upload scope is granted', async () => {
+  const { shouldFallbackToTikTokInbox } = await import('../server/services/social-oauth.js');
+  assert.equal(shouldFallbackToTikTokInbox({ providerCode: 'unaudited_client_can_only_post_to_private_accounts' }, true), true);
+  assert.equal(shouldFallbackToTikTokInbox({ providerCode: 'unaudited_client_can_only_post_to_private_accounts' }, false), false);
+  assert.equal(shouldFallbackToTikTokInbox({ providerCode: 'url_ownership_unverified' }, true), false);
+});
+
 test('social integration inventory includes Facebook, Instagram, LinkedIn, X and TikTok', async () => {
   const linkedin = { status: async () => ({ connected: false, configured: false }) };
   const social = socialService({ query: async () => ({ rows: [] }) }, { linkedin });
