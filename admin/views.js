@@ -76,23 +76,71 @@ function articleList() {
   load(); return root;
 }
 async function generateArticleInstrumental() {
-  const sampleRate = 22050, seconds = 18, count = sampleRate * seconds;
-  const pcm = new Int16Array(count);
-  const chords = [[110, 138.59, 164.81], [82.41, 110, 130.81], [98, 123.47, 146.83], [73.42, 110, 138.59]];
-  for (let i = 0; i < count; i++) {
-    const t = i / sampleRate, bar = Math.floor(t / 4.5) % 4, local = t % 4.5;
-    const fade = Math.min(1, t / 1.2, (seconds - t) / 2);
-    let sample = 0;
-    for (let n = 0; n < 3; n++) {
-      const hz = chords[bar][n];
-      sample += Math.sin(2 * Math.PI * hz * t) * 0.105;
-      sample += Math.sin(2 * Math.PI * hz * 2.003 * t) * 0.025;
-      sample += Math.sin(2 * Math.PI * hz * 0.5 * t) * 0.035;
+  // A locally synthesized, polyphonic piano-style performance. No API or paid model.
+  const sampleRate = 22050, seconds = 20, total = sampleRate * seconds;
+  const mix = new Float32Array(total);
+  const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+  const addNote = (midi, start, duration, velocity = 0.5) => {
+    const hz = midiHz(midi), from = Math.max(0, Math.floor(start * sampleRate));
+    const length = Math.min(Math.floor(duration * sampleRate), total - from);
+    if (length <= 0) return;
+    // Harmonic partials plus a short hammer transient approximate a soft piano key.
+    const partials = [1, 0.48, 0.24, 0.13, 0.075, 0.042, 0.022];
+    const phases = partials.map(() => Math.random() * Math.PI * 2);
+    const decay = 2.0 + Math.max(0, midi - 60) * 0.018;
+    for (let i = 0; i < length; i++) {
+      const t = i / sampleRate;
+      const attack = Math.min(1, t / 0.009);
+      const envelope = attack * (0.76 * Math.exp(-decay * t) + 0.24 * Math.exp(-0.72 * t));
+      let tone = 0;
+      for (let p = 0; p < partials.length; p++) {
+        const harmonic = p + 1;
+        const inharmonic = harmonic * Math.sqrt(1 + 0.00012 * harmonic * harmonic);
+        tone += partials[p] * Math.sin(2 * Math.PI * hz * inharmonic * t + phases[p]);
+      }
+      const hammer = Math.exp(-t * 95) * Math.sin(2 * Math.PI * hz * 5.2 * t) * 0.12;
+      mix[from + i] += (tone * envelope + hammer) * velocity * 0.105;
     }
-    const pulse = Math.exp(-local * 2.4) * Math.max(0, Math.sin(2 * Math.PI * 2 * t));
-    sample += pulse * 0.035;
-    pcm[i] = Math.max(-1, Math.min(1, sample * fade)) * 32767;
+  };
+
+  // Warm C-major / A-minor progression with distinct bass, chord and melody voices.
+  const bars = [
+    { bass: 36, chord: [48, 52, 55, 59], arp: [60, 64, 67, 71], melody: [76, 79, 84, 83, 79, 76, 72, 76] },
+    { bass: 33, chord: [45, 48, 52, 55], arp: [57, 60, 64, 67], melody: [81, 79, 76, 72, 76, 79, 84, 79] },
+    { bass: 29, chord: [41, 45, 48, 52], arp: [53, 57, 60, 64], melody: [77, 81, 84, 81, 79, 77, 72, 74] },
+    { bass: 31, chord: [43, 47, 50, 55], arp: [55, 59, 62, 67], melody: [79, 83, 86, 83, 81, 79, 74, 79] }
+  ];
+  const barLength = 5;
+  bars.forEach((bar, b) => {
+    const base = b * barLength;
+    // Low left-hand bass notes, gently repeated.
+    addNote(bar.bass, base, 2.2, 0.48);
+    addNote(bar.bass + 12, base + 2.5, 1.7, 0.26);
+    // Soft block chords establish the harmony.
+    addNote(bar.chord[0], base + 0.02, 1.35, 0.22);
+    addNote(bar.chord[1], base + 0.02, 1.35, 0.19);
+    addNote(bar.chord[2], base + 0.02, 1.35, 0.18);
+    addNote(bar.chord[3], base + 0.02, 1.35, 0.16);
+    addNote(bar.chord[0], base + 2.52, 1.2, 0.16);
+    addNote(bar.chord[1], base + 2.52, 1.2, 0.15);
+    addNote(bar.chord[2], base + 2.52, 1.2, 0.14);
+    // Moving right-hand arpeggios and a separate upper melody.
+    for (let n = 0; n < 8; n++) {
+      const t = base + n * 0.625;
+      addNote(bar.arp[n % 4] + (n >= 4 ? 12 : 0), t, 0.72, n % 2 ? 0.25 : 0.32);
+      if (n % 2 === 0) addNote(bar.melody[n], t + 0.12, 0.92, 0.36 + (n % 4) * 0.025);
+    }
+  });
+
+  const pcm = new Int16Array(total);
+  for (let i = 0; i < total; i++) {
+    const t = i / sampleRate;
+    const fadeIn = Math.min(1, t / 0.8);
+    const fadeOut = Math.min(1, (seconds - t) / 2.2);
+    const sample = Math.tanh(mix[i] * 1.35) * fadeIn * fadeOut;
+    pcm[i] = Math.max(-1, Math.min(1, sample)) * 32767;
   }
+
   const wav = new ArrayBuffer(44 + pcm.length * 2), view = new DataView(wav);
   const write = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
   write(0, 'RIFF'); view.setUint32(4, wav.byteLength - 8, true); write(8, 'WAVE'); write(12, 'fmt ');
