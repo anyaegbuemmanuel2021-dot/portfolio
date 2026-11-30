@@ -559,7 +559,7 @@ export function socialPostsView(view = 'overview') {
           allowCommentsLabel, allowDuetLabel, allowStitchLabel,
           isAigcLabel,
           consentLabel,
-          h('p', { class: 'help' }, 'Article photo posts use the featured image, your editable photo title, and the article caption and link as the description. ' + (tiktokDirectPost ? 'Review the preview, privacy, commercial disclosure and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.'))) : null,
+          h('p', { class: 'help' }, 'Article photo posts use the featured image, your editable photo title, and the article text as the description. External article links are intentionally excluded from TikTok captions. ' + (tiktokDirectPost ? 'Review the preview, privacy, commercial disclosure and interaction settings, then confirm each post.' : 'TikTok will notify you in its inbox. Open the notification to review, edit and finish publishing.'))) : null,
         post.platform === 'instagram' ? h('div', {}, h('label', {}, 'Public HTTPS image or video URL (optional; article image used by default)'), media, h('p', { class: 'help' }, 'Instagram requires a Professional account and a publicly reachable image or video.')) : null,
         h('p', { class: 'social-article-link' }, 'Article link: ', h('a', { href: post.link_url, target: '_blank', rel: 'noopener noreferrer' }, post.link_url)),
         post.last_error ? h('details', { class: 'social-error-details' }, h('summary', {}, 'View publishing error'), h('p', { class: 'err' }, post.last_error)) : null,
