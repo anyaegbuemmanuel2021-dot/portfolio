@@ -560,11 +560,11 @@ test('TikTok unaudited Direct Post rejection explains the separate audit and cli
   globalThis.fetch = async input => {
     const url = new URL(input);
     if (url.pathname.endsWith('/creator_info/query/')) return { ok: true, status: 200, json: async () => ({ data: { privacy_level_options: ['SELF_ONLY'] } }) };
-    return { ok: true, status: 200, json: async () => ({ data: {}, error: {
+    return { ok: true, status: 403, json: async () => ({ data: { error: {
       code: 'unaudited_client_can_only_post_to_private_accounts',
       message: 'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/',
       log_id: 'tiktok-direct-audit-log-456',
-    } }) };
+    } }, reason: 'Forbidden' }) };
   };
   try {
     const oauth = socialOAuthService(db, { security });
