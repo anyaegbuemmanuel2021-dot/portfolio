@@ -554,7 +554,7 @@ export function socialPostsView(view = 'overview') {
           mediaType.value === 'photo' ? h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview) : null,
           photoTitleField,
           h('label', {}, 'Public HTTPS media URL (photo or video)'), media,
-          h('p', { class: 'help' }, 'For PULL_FROM_URL, verify the exact media domain or URL prefix in TikTok Developer → URL properties. TikTok does not follow redirects when fetching media.'),
+          h('p', { class: 'help' }, 'Cloudinary media is delivered through this portfolio's own domain. Verify the portfolio domain or URL prefix once in TikTok Developer → URL properties. For other media hosts, verify that exact host; TikTok does not follow redirects.'),
           tiktokDirectPost ? h('div', {}, h('label', {}, 'Who can view this post?'), privacy, commercialDisclosureLabel, commercialFields) : null,
           allowCommentsLabel, allowDuetLabel, allowStitchLabel,
           isAigcLabel,
