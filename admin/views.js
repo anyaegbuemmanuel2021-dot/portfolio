@@ -505,6 +505,7 @@ export function socialPostsView(view = 'overview') {
         videoDurationField.hidden = mediaType.value !== 'video' || !tiktokDirectPost;
         commercialFields.hidden = !commercialDisclosure.checked;
         brandContent.disabled = privacy.value === 'SELF_ONLY';
+        brandContentLabel.title = privacy.value === 'SELF_ONLY' ? 'Branded content visibility cannot be set to private.' : '';
         const privateOption = Array.from(privacy.options).find(option => option.value === 'SELF_ONLY');
         if (privateOption) privateOption.disabled = brandContent.checked;
         privacyNotice.hidden = !commercialDisclosure.checked || privacy.value !== 'SELF_ONLY';
@@ -562,7 +563,7 @@ export function socialPostsView(view = 'overview') {
         }
         try {
           await api('PATCH', '/social/posts/' + post.id, { caption: caption.value, media_url: media.value, status: 'approved' });
-          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value, brand_content: commercialDisclosure.checked && brandContent.checked, brand_organic: commercialDisclosure.checked && brandOrganic.checked } : {}), title: photoTitle.value.trim(), description: caption.value, media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, is_aigc: isAigc.checked, consent: true });
+          const result = await api('POST', '/social/posts/' + post.id + '/publish', { ...(tiktokDirectPost ? { privacy_level: privacy.value, brand_content: commercialDisclosure.checked && brandContent.checked, brand_organic: commercialDisclosure.checked && brandOrganic.checked } : {}), title: photoTitle.value.trim(), description: caption.value, commercial_disclosure: commercialDisclosure.checked, video_duration_sec: mediaType.value === 'video' ? Number(videoDuration.value) : undefined, media_type: mediaType.value, allow_comments: allowComments.checked, allow_duet: allowDuet.checked, allow_stitch: allowStitch.checked, is_aigc: isAigc.checked, consent: true });
           toast(result.data.mode === 'inbox' ? 'Sent to TikTok inbox. Open the notification to finish publishing.' : result.data.pending ? 'TikTok accepted the post. Processing has started.' : 'TikTok post submitted.', 'ok');
           await load();
         } catch (e) { toast(e.message || 'TikTok publishing failed', 'bad'); await load(); }
