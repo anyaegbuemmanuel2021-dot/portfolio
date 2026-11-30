@@ -1,5 +1,6 @@
 import { HttpError } from '../lib/validate.js';
 import { config } from '../config.js';
+import { validateTikTokPublishOptions } from '../services/tiktok-compliance.js';
 
 const isCloudinaryAssetPath = (pathname, cloudName) => {
   const parts = String(pathname || '').split('/');
@@ -140,22 +141,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       }
       if (scopes.includes('video.publish')) {
         const creator = await oauth.creatorInfo();
-        if (!Array.isArray(creator.privacy_level_options) || !creator.privacy_level_options.includes(ctx.body?.privacy_level)) {
-          throw new HttpError(422, 'Choose one of the TikTok privacy options available to the connected creator.');
-        }
-        if (ctx.body?.commercial_disclosure === true && ctx.body?.brand_organic !== true && ctx.body?.brand_content !== true) {
-          throw new HttpError(422, 'You need to indicate if your content promotes yourself, a third party, or both.');
-        }
-        if (ctx.body?.brand_content === true && ctx.body?.privacy_level === 'SELF_ONLY') {
-          throw new HttpError(422, 'Branded content visibility cannot be set to private. Choose Friends or Everyone.');
-        }
-        if (ctx.body?.media_type === 'video') {
-          const maxDuration = Number(creator.max_video_post_duration_sec || 0);
-          const videoDuration = Number(ctx.body?.video_duration_sec || 0);
-          if (!maxDuration || !videoDuration || videoDuration > maxDuration) {
-            throw new HttpError(422, 'Enter a video duration within TikTok’s ' + (maxDuration || 'creator-specific') + ' second limit.');
-          }
-        }
+        validateTikTokPublishOptions(creator, ctx.body || {});
       }
     }
     const claimed = await db.query("UPDATE social_posts SET status='publishing',last_error=NULL,updated_at=$1 WHERE id=$2 AND status IN ('draft','approved','failed') RETURNING id", [new Date().toISOString(), row.id]);
