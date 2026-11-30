@@ -125,7 +125,9 @@ function articleEditor(id) {
   }
   async function save(publishNow = false) {
     f.setErrors();
-    if (publishNow && !String(f.get().music_url || '').trim()) {
+    const beforeSave = f.get();
+    const targetStatus = publishNow ? 'published' : beforeSave.status;
+    if (['published', 'scheduled'].includes(targetStatus) && !String(beforeSave.music_url || '').trim()) {
       try { await createAndAttachMusic(); }
       catch (e) { toast('Music generation failed: ' + (e.message || 'Unknown error'), 'bad'); return null; }
     }
