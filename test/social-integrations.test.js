@@ -115,6 +115,10 @@ test('TikTok Direct Post enforces commercial disclosure, privacy and creator vid
     /cannot be set to private/,
   );
   assert.throws(
+    () => validateTikTokPublishOptions({ ...creator, privacy_level_options: ['FOLLOWER_OF_CREATOR'] }, { privacy_level: 'FOLLOWER_OF_CREATOR', media_type: 'photo', commercial_disclosure: true, brand_content: true }),
+    /must be set to Everyone or Friends/,
+  );
+  assert.throws(
     () => validateTikTokPublishOptions(creator, { privacy_level: 'PUBLIC_TO_EVERYONE', media_type: 'video', video_duration_sec: 61 }),
     /60 second limit/,
   );
