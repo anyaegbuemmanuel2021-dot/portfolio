@@ -529,9 +529,10 @@ export function socialPostsView(view = 'overview') {
           const invalidVideoDuration = tiktokDirectPost && mediaType.value === 'video' && (!maxDuration || !enteredDuration || enteredDuration > maxDuration);
           const invalidDisclosure = tiktokDirectPost && commercialDisclosure.checked && !brandOrganic.checked && !brandContent.checked;
           const invalidPrivacy = tiktokDirectPost && !tiktokCreator?.privacy_level_options?.includes(privacy.value);
+          const creatorCannotPost = tiktokDirectPost && tiktokCreator?.can_post === false;
           const invalidTitle = mediaType.value === 'photo' && !photoTitle.value.trim();
           const invalidMedia = !media.value || !/^https:\/\//i.test(media.value);
-          publishButton.disabled = !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload) || invalidDisclosure || invalidPrivacy || invalidTitle || invalidMedia || !consent.checked || invalidVideoDuration;
+          publishButton.disabled = !tiktokConnection?.connected || (tiktokDirectPost && !tiktokCreator) || (!tiktokDirectPost && !tiktokCanUpload) || invalidDisclosure || invalidPrivacy || invalidTitle || invalidMedia || !consent.checked || invalidVideoDuration || creatorCannotPost;
         }
       };
       commercialDisclosure.addEventListener('change', () => {
@@ -555,6 +556,7 @@ export function socialPostsView(view = 'overview') {
       };
       const publishTikTok = async () => {
         if (!tiktokConnection?.connected) return toast('Connect your TikTok account first.', 'bad');
+        if (tiktokDirectPost && tiktokCreator?.can_post === false) return toast('This TikTok creator cannot publish right now. Please try again later.', 'bad');
         if (tiktokDirectPost && !tiktokCreator?.privacy_level_options?.includes(privacy.value)) return toast('Choose a privacy setting returned by TikTok.', 'bad');
         if (!tiktokDirectPost && !tiktokCanUpload) return toast('TikTok authorization is missing video.upload or video.publish. Reconnect after enabling a Content Posting API scope.', 'bad');
         if (!media.value || !/^https:\/\//i.test(media.value)) return toast('Add a public HTTPS image or video URL.', 'bad');
@@ -591,7 +593,7 @@ export function socialPostsView(view = 'overview') {
             h('button', { class: 'btn primary', disabled: !postConnection?.connected, onclick: schedulePost }, post.scheduled_at ? 'Reschedule post' : 'Schedule post'),
             post.scheduled_at ? h('button', { class: 'btn', onclick: cancelSchedule }, 'Cancel schedule') : null)) : null,
         post.platform === 'tiktok' ? h('div', { class: 'social-tiktok-options' },
-          h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Direct posting as @' + (tiktokCreator.creator_username || tiktokCreator.creator_nickname || 'connected creator') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
+          h('p', { class: 'help' }, tiktokDirectPost ? (tiktokCreator ? 'Posting to ' + (tiktokCreator.creator_nickname || 'your TikTok account') + (tiktokCreator.creator_username ? ' (@' + tiktokCreator.creator_username + ')' : '') + (tiktokCreator.can_post === false ? '. This creator cannot publish right now; try again later.' : '') : (tiktokCreatorError || 'TikTok creator settings could not be loaded.')) : 'This app currently has video.upload access. Your content will be sent to your TikTok inbox so you can finish the post in TikTok.'),
           h('label', {}, 'Media type'), mediaType,
           mediaType.value === 'photo' ? h('div', { class: 'social-tiktok-media-preview-wrap' }, mediaPreview) : null,
           photoTitleField,
