@@ -60,6 +60,10 @@ export function validateInstagramApiOrigin(value) {
 const tiktokClientKeyHash = value => value ? createHash('sha256').update(String(value)).digest('hex') : null;
 const tiktokClientKeyReconnectMessage = 'This TikTok account was authorized with a different or unverified developer app key. Confirm TIKTOK_CLIENT_KEY in Render is the key for the audited Direct Post app, then reconnect TikTok so the account authorization is bound to that app.';
 
+export function shouldFallbackToTikTokInbox(error, canUpload) {
+  return Boolean(canUpload && error?.providerCode === 'unaudited_client_can_only_post_to_private_accounts');
+}
+
 const cleanTikTokCopy = value => String(value || '')
   .replace(/\b(?:read|view)\s+(?:the\s+)?full\s+article\b\s*:?/gi, ' ')
   .replace(/\b(?:read|view)\s+more\b\s*:?/gi, ' ')
@@ -432,8 +436,16 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
           ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', photo_images: [media], photo_cover_index: 0 }, post_mode: 'DIRECT_POST', media_type: 'PHOTO', is_aigc: isAigc === true }
           : { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: media } };
         const response = await providerFetch(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000) });
-        const data = await safeJson(response); if (!response.ok || hasTikTokApiError(data)) throw tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
-        return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
+        const data = await safeJson(response);
+        if (!response.ok || hasTikTokApiError(data)) {
+          const error = tiktokApiError(response, data, 'TikTok Direct Post initialization failed');
+          // An unaudited client cannot use Direct Post for this account. If the
+          // user also granted video.upload, fall through to the inbox upload
+          // flow so they can finish publishing inside TikTok.
+          if (!shouldFallbackToTikTokInbox(error, canUpload)) throw error;
+        } else {
+          return { id: data.data?.publish_id || null, url: null, pending: true, mode: 'direct', message: 'TikTok accepted the post. It may take a few minutes to process; check the publishing status.' };
+        }
       }
       const postInfo = isPhoto ? { title: cleanTikTokCopy(title || text).slice(0, 90), description: cleanTikTokCopy(description || text).slice(0, 4000) } : { title: cleanTikTokCopy(title || text).slice(0, 2200) };
       const endpoint = isPhoto
