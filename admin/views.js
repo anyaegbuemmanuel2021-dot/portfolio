@@ -462,8 +462,8 @@ export function socialPostsView(view = 'overview') {
       const videoDuration = h('input', { type: 'number', min: 1, step: 1, 'aria-label': 'Video duration in seconds', placeholder: 'Enter video duration in seconds' });
       const videoDurationField = h('div', {}, h('label', {}, 'Video duration (seconds)'), videoDuration, h('p', { class: 'help' }, 'TikTok allows up to ' + (tiktokCreator?.max_video_post_duration_sec || 'the creator-specific limit') + ' seconds for this account.'));
       mediaType.value = /\.(mp4|mov|webm)(?:$|\?)/i.test(media.value) ? 'video' : 'photo';
-      const mediaPreview = h('img', { class: 'social-tiktok-media-preview', alt: (post.article_title || 'Article') + ' photo preview', loading: 'lazy' });
-      const videoPreview = h('video', { class: 'social-tiktok-media-preview', controls: true, playsinline: true, preload: 'metadata', 'aria-label': (post.article_title || 'Article') + ' video preview' });
+      const mediaPreview = h('img', { class: 'social-tiktok-media-preview', alt: 'TikTok photo preview', loading: 'lazy' });
+      const videoPreview = h('video', { class: 'social-tiktok-media-preview', controls: true, playsinline: true, preload: 'metadata', 'aria-label': 'TikTok video preview' });
       const syncMediaPreview = () => {
         const hasPublicMediaUrl = /^https:\/\//i.test(media.value);
         const showPhoto = mediaType.value === 'photo' && hasPublicMediaUrl;
