@@ -305,6 +305,45 @@ export async function seed(db) {
   // Database-managed copy for public pages. Existing administrator edits are never overwritten.
   const pageContentDefaults = [
     { page_key: 'home', section_key: 'featured-projects-intro', title: '', body: 'A growing portfolio of web development projects, including application platforms and clearly labelled website demonstrations.' },
+    { page_key: 'resume', section_key: 'document', title: 'Anyaegbu Emmanuel Ikenna', body: `**Web Developer · Digital Content Creator**
+
+Computer Science student focused on web development, building responsive websites and web applications. My project experience includes work across web development interfaces, backend services and application functionality. I also create AI-assisted videos, promotional content and digital assets for brands.
+
+Nigeria · anyaegbuemmanuel2021@gmail.com · +234 704 694 7391  
+GitHub: [github.com/anyaegbuemmanuel2021-dot](https://github.com/anyaegbuemmanuel2021-dot)
+
+## Core skills
+- **Web Development:** HTML5, CSS3, JavaScript fundamentals, responsive layouts, Flexbox, CSS Grid and CSS animations.
+- **Additional learning:** Experience developing web applications across web development interfaces and backend integrations, with continued learning in application architecture and database design.
+- **Design & creative:** Figma, Canva, AI-assisted video creation, promotional content and social media creatives.
+- **Workflow:** Visual Studio Code, Git, GitHub, browser testing and AI-assisted workflows.
+- **Professional focus:** Website and web application development, full-stack project builds, AI-assisted video creation, digital content and practical online solutions for businesses.
+
+## Education
+### B.Sc. Computer Science — In Progress
+Nnamdi Azikiwe University (UNIZIK) · 2024–Present
+
+### National Diploma (ND), Computer Science
+Mater Dei Polytechnic · 2021–2024
+
+## Industrial training
+### SIWES Trainee — Web Development
+SMB · September–November 2025
+
+- Completed a three-month industrial training placement.
+- Focused on web development fundamentals, HTML and basic CSS.
+
+## Selected projects
+- **Personal portfolio platform:** Multi-page personal portfolio with responsive layouts, project demonstrations and clear contact pathways.
+- **Business website concepts:** Responsive restaurant, agency and editorial website demonstrations.
+- **Interactive UI concepts:** Fashion storefront and JavaScript calculator/unit-converter demonstrations.
+
+Demonstration projects are personal portfolio work. Sample brands, reviews, statistics and business data are illustrative, not client results.
+
+## Interests
+Web development, full-stack application projects, video production, digital communication and practical technology solutions for businesses.
+
+This resume intentionally lists demonstrated skills and confirmed education/training details. Additional experience, credentials and project outcomes can be added when independently verified.` },
     { page_key: 'about', section_key: 'story', title: 'My Story', body: "I'm **Anyaegbu Emmanuel Ikenna**, a Computer Science student at Nnamdi Azikiwe University (UNIZIK), focused on web development. I build responsive websites and web applications, and have worked on full-stack projects involving application interfaces, APIs and data-driven features. I also create AI-assisted promotional videos and digital content for brands.\n\nMy web development work includes business websites, web applications and full-stack project builds. I focus on clear user journeys, responsive interfaces, reliable functionality and maintainable code.\n\nMy toolkit includes HTML, CSS, JavaScript, responsive layouts, Flexbox, CSS Grid, interface animation, VS Code, Git, GitHub, Figma and Canva. My project work also includes application architecture and integrating web development interfaces with backend services.\n\nCurrently open to **internships, junior developer roles, freelance projects and remote opportunities** where I can continue growing and delivering excellent work." },
     { page_key: 'about', section_key: 'learning', title: 'Learning & Development', body: 'I continue to strengthen my web development skills through practical website and application projects. I also use AI tools to create promotional videos and digital content.' },
     { page_key: 'projects', section_key: 'hero-intro', title: 'My Projects', body: 'Twelve projects and builds spanning web demonstrations, retail operations, learning platforms, social applications, broadcasting systems and AI-assisted software.' },
