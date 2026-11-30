@@ -113,7 +113,8 @@ test('published articles create idempotent social drafts for all five platforms'
   assert.deepEqual(matching.map(p => p.platform).sort(), ['facebook', 'instagram', 'linkedin', 'tiktok', 'x']);
   for (const post of matching) {
     assert.match(post.link_url, /\/articles\/social-distribution-test$/);
-    assert.match(post.caption, /Social Distribution Test/);
+    if (post.platform === 'tiktok') assert.equal(post.caption, 'A practical guide to shipping better websites.');
+    else assert.match(post.caption, /Social Distribution Test/);
     assert.equal(post.status, 'draft');
     assert.equal(post.audio_status, 'needs_licensed_audio');
     assert.equal(post.media_kind, post.platform === 'tiktok' ? 'photo' : 'video_required');
