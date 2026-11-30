@@ -283,8 +283,9 @@
       if (!key) return;
       var root = $('[data-cms-page-section="' + key + '"]');
       if (!root) return;
-      text($('[data-cms-title]', root), block.title);
-      var body = $('[data-cms-body]', root);
+      var heading = root.matches('[data-cms-title]') ? root : $('[data-cms-title]', root);
+      text(heading, block.title);
+      var body = root.matches('[data-cms-body]') ? root : $('[data-cms-body]', root);
       if (body && block.body != null) { if (block.body_html) body.innerHTML = block.body_html; else { body.textContent = String(block.body); body.style.whiteSpace = 'pre-line'; } }
       var extra = {};
       try { extra = block.data ? JSON.parse(block.data) : {}; } catch (_) { extra = {}; }
