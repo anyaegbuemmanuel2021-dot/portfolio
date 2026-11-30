@@ -181,6 +181,19 @@ function articleEditor(id) {
   const meta = () => form([T('title', 'Title', { required: true }), T('slug', 'URL slug', { help: 'Auto-generated from title if empty.' }), T('excerpt', 'Subtitle / excerpt', { type: 'textarea', rows: 3, help: 'Used as the title for TikTok photo posts. Keep it concise.' }), T('featured_image_url', 'Featured image', { type: 'image' }), T('category_id', 'Category', { type: 'select', options: [['', '— none —'], ...cats.map(c => [c.id, c.name])] }), T('tags', 'Tags (comma separated)'), T('seo_title', 'SEO title'), T('seo_description', 'SEO description', { type: 'textarea', rows: 3 }), T('canonical_url', 'Canonical URL'), T('music_url', 'Background music URL', { help: 'Generated automatically when publishing. You can leave this empty.' }), T('status', 'Status', { type: 'select', options: ['draft', 'published', 'scheduled'] }), T('publish_at', 'Publish at (for scheduled)', { type: 'datetime' })], { ...art, tags: (art.tags || []).map(t => t.name || t).join(', ') }, opt);
   let f;
   async function createAndAttachMusic() {
+    // A three-week rotation: 21 distinct style/mood pairings, generated locally on demand.
+    const musicRotation = [
+      ['cinematic','elegant'],['corporate','confident'],['ambient','calm'],
+      ['inspirational','uplifting'],['jazz','focused'],['afro-inspired','uplifting'],
+      ['minimal-piano','emotional'],['cinematic','confident'],['corporate','focused'],
+      ['ambient','elegant'],['inspirational','emotional'],['jazz','elegant'],
+      ['afro-inspired','confident'],['minimal-piano','calm'],['cinematic','uplifting'],
+      ['corporate','elegant'],['ambient','focused'],['inspirational','confident'],
+      ['jazz','calm'],['afro-inspired','emotional'],['minimal-piano','focused']
+    ];
+    const day = h('select', { 'aria-label': 'Three-week music rotation' },
+      musicRotation.map(([styleName,moodName], index) => h('option', { value: String(index), selected: index === 0 },
+        'Day ' + (index + 1) + ' · ' + styleName.replace(/-/g,' ') + ' · ' + moodName)));
     const style = h('select', { 'aria-label': 'Music style' },
       [['cinematic','Cinematic'],['corporate','Corporate'],['ambient','Ambient'],['inspirational','Inspirational'],['jazz','Jazz lounge'],['afro-inspired','Afro-inspired'],['minimal-piano','Minimal piano']].map(([v,l]) => h('option', { value: v }, l)));
     const mood = h('select', { 'aria-label': 'Music mood' },
@@ -191,8 +204,15 @@ function articleEditor(id) {
       const input = h('input', { type: 'checkbox', checked: true, 'aria-label': name });
       return { name, input, row: h('label', { class: 'row' }, input, name[0].toUpperCase() + name.slice(1)) };
     });
+    const syncRotation = () => {
+      const preset = musicRotation[Number(day.value)] || musicRotation[0];
+      style.value = preset[0];
+      mood.value = preset[1];
+    };
+    day.onchange = syncRotation;
     const panel = h('div', { class: 'article-music-settings' },
-      h('p', { class: 'help' }, 'Choose the sound before generating. You can change these settings and create another version any time.'),
+      h('p', { class: 'help' }, 'Choose from 21 original music directions — one for every day of a three-week rotation. Each track is composed locally when selected; no paid music API is used.'),
+      h('label', {}, 'Three-week music choices', day),
       h('label', {}, 'Style', style), h('label', {}, 'Mood', mood), h('label', {}, 'Duration', duration),
       h('p', {}, 'Instruments'), h('div', { class: 'row' }, ...checks.map(x => x.row)));
     const choice = await new Promise(resolve => {
@@ -206,6 +226,7 @@ function articleEditor(id) {
     });
     if (!choice) return null;
     if (!choice.instruments.length) throw new Error('Choose at least one instrument.');
+    choice.rotationDay = Number(day.value) + 1;
     const input = f.el.querySelector('[name="music_url"]');
     if (!input) throw new Error('Background music field is unavailable. Reopen the article editor and try again.');
     while (true) {
@@ -217,7 +238,7 @@ function articleEditor(id) {
         let settled = false;
         const finish = value => { if (settled) return; settled = true; preview.close(); resolve(value); };
         const preview = modal('Preview your generated music', h('div', {},
-          h('p', {}, choice.style.replace(/-/g, ' ') + ' · ' + choice.mood + ' · ' + choice.duration + ' seconds'),
+          h('p', {}, 'Day ' + choice.rotationDay + ' of 21 · ' + choice.style.replace(/-/g, ' ') + ' · ' + choice.mood + ' · ' + choice.duration + ' seconds'),
           player,
           h('p', { class: 'help' }, 'Nothing is attached or uploaded until you choose Use this music. You can generate another version if you do not like this one.'),
           h('div', { class: 'row' },
