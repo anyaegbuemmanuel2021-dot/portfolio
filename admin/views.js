@@ -482,7 +482,7 @@ export function socialPostsView(view = 'overview') {
       const brandOrganicLabel = h('label', { class: 'social-check' }, brandOrganic, ' Your brand');
       const brandContentLabel = h('label', { class: 'social-check', title: 'Branded content visibility cannot be set to private.' }, brandContent, ' Branded content');
       const commercialFeedback = h('p', { class: 'help', hidden: true }, '');
-      const privacyNotice = h('p', { class: 'help', hidden: true }, 'Branded content visibility cannot be set to private.');
+      const privacyNotice = h('p', { class: 'help', hidden: true }, 'Branded content visibility must be set to Everyone or Friends.');
       const commercialFields = h('div', { class: 'social-tiktok-commercial-fields', hidden: true }, brandOrganicLabel, brandContentLabel, commercialFeedback, privacyNotice);
       const commercialDisclosureLabel = h('label', { class: 'social-check' }, commercialDisclosure, ' This content promotes a brand, product or service');
       const isAigc = h('input', { type: 'checkbox', 'aria-label': 'This content is AI-generated' });
@@ -504,11 +504,16 @@ export function socialPostsView(view = 'overview') {
         photoTitleField.hidden = mediaType.value !== 'photo';
         videoDurationField.hidden = mediaType.value !== 'video' || !tiktokDirectPost;
         commercialFields.hidden = !commercialDisclosure.checked;
-        brandContent.disabled = privacy.value === 'SELF_ONLY';
-        brandContentLabel.title = privacy.value === 'SELF_ONLY' ? 'Branded content visibility cannot be set to private.' : '';
-        const privateOption = Array.from(privacy.options).find(option => option.value === 'SELF_ONLY');
-        if (privateOption) { privateOption.disabled = brandContent.checked; privateOption.title = brandContent.checked ? 'Branded content visibility cannot be set to private.' : ''; }
-        privacyNotice.hidden = !commercialDisclosure.checked || privacy.value !== 'SELF_ONLY';
+        const privateVisibility = ['SELF_ONLY', 'FOLLOWER_OF_CREATOR'].includes(privacy.value);
+        brandContent.disabled = privateVisibility;
+        brandContentLabel.title = privateVisibility ? 'Branded content visibility must be set to Everyone or Friends.' : '';
+        for (const option of Array.from(privacy.options)) {
+          if (['SELF_ONLY', 'FOLLOWER_OF_CREATOR'].includes(option.value)) {
+            option.disabled = brandContent.checked;
+            option.title = brandContent.checked ? 'Branded content visibility must be set to Everyone or Friends.' : '';
+          }
+        }
+        privacyNotice.hidden = !commercialDisclosure.checked || !privateVisibility;
         commercialFeedback.hidden = !commercialDisclosure.checked;
         commercialFeedback.textContent = brandContent.checked
           ? "Your photo/video will be labeled as 'Paid partnership'."
