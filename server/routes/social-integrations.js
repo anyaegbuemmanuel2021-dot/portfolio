@@ -96,8 +96,8 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       await social.recordEvent(row.id, 'publishing_started', { status: 'publishing' }, { platform: row.platform, mode: 'manual' });
       const result = await oauth.publish(row.platform, {
         caption: row.caption,
-        title: row.platform === 'tiktok' ? (row.article_excerpt || row.article_title) : undefined,
-        description: row.platform === 'tiktok' ? row.caption : undefined,
+        title: row.platform === 'tiktok' ? String(ctx.body?.title ?? row.article_excerpt ?? row.article_title) : undefined,
+        description: row.platform === 'tiktok' ? String(ctx.body?.description ?? row.caption) : undefined,
         mediaUrl: row.media_url || row.featured_image_url,
         linkUrl: row.link_url,
         privacyLevel: ctx.body?.privacy_level,
@@ -105,6 +105,9 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
         allowComments: ctx.body?.allow_comments === true,
         allowDuet: ctx.body?.allow_duet === true,
         allowStitch: ctx.body?.allow_stitch === true,
+        brandContent: ctx.body?.brand_content === true,
+        brandOrganic: ctx.body?.brand_organic === true,
+        isAigc: ctx.body?.is_aigc === true,
         consent: ctx.body?.consent === true,
       });
       if (result.pending) {
@@ -118,10 +121,18 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       await auth.audit(ctx, 'publish', 'social_post', row.id, { platform: row.platform, provider_id: result.id });
       return { status: 'published', published_url: result.url || null };
     } catch (error) {
-      const message = String(error.message || 'Social publishing failed').slice(0, 1000);
+      const providerDetails = error.providerCode || error.providerLogId || error.providerHttpStatus ? {
+        ...(error.providerCode ? { provider_code: error.providerCode } : {}),
+        ...(error.providerLogId ? { provider_log_id: error.providerLogId } : {}),
+        ...(error.providerHttpStatus ? { provider_http_status: error.providerHttpStatus } : {}),
+      } : {};
+      const diagnostic = Object.keys(providerDetails).length
+        ? ' [TikTok ' + (providerDetails.provider_code || 'API error') + (providerDetails.provider_log_id ? '; log ID ' + providerDetails.provider_log_id : '') + (providerDetails.provider_http_status ? '; HTTP ' + providerDetails.provider_http_status : '') + ']'
+        : '';
+      const message = (String(error.message || 'Social publishing failed') + diagnostic).slice(0, 1000);
       await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, new Date().toISOString(), row.id]);
-      await social.recordEvent(row.id, 'publish_failed', { status: 'draft' }, { platform: row.platform, error: message });
-      await auth.audit(ctx, 'publish_failed', 'social_post', row.id, { platform: row.platform, error: message });
+      await social.recordEvent(row.id, 'publish_failed', { status: 'draft' }, { platform: row.platform, error: message, ...providerDetails });
+      await auth.audit(ctx, 'publish_failed', 'social_post', row.id, { platform: row.platform, error: message, ...providerDetails });
       throw new HttpError(502, message);
     }
   });
