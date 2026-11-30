@@ -609,10 +609,10 @@ test('TikTok refuses to reuse an old authorization when the configured app clien
     const state = await oauth.status('tiktok');
     assert.equal(state.connected, false);
     assert.equal(state.reconnect_required, true);
-    assert.match(state.last_error, /same audited TikTok app client key/i);
+    assert.match(state.last_error, /audited Direct Post app/i);
     await assert.rejects(
       () => oauth.creatorInfo(),
-      /same audited TikTok app client key/i,
+      /audited Direct Post app/i,
     );
   } finally {
     for (const [key, value] of Object.entries(old)) {
