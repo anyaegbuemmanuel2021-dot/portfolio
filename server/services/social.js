@@ -21,10 +21,10 @@ const truncateXText = (value, limit) => {
 };
 function xArticleCaption(title, excerpt, url) {
   const linkLine = 'Read the full article: ' + url;
-  const suffix = '\n\n' + linkLine;
+  const suffix = '\n\n\n\n' + linkLine;
   const safeTitle = truncateXText(title, Math.max(0, 280 - xWeightedLength(suffix)));
   const prefix = safeTitle ? safeTitle + '\n\n' : '';
-  const safeExcerpt = truncateXText(excerpt, Math.max(0, 280 - xWeightedLength(prefix + linkLine)));
+  const safeExcerpt = truncateXText(excerpt, Math.max(0, 280 - xWeightedLength(prefix + '\n\n' + linkLine)));
   return [safeTitle, safeExcerpt, linkLine].filter(Boolean).join('\n\n');
 }
 
