@@ -13,6 +13,7 @@ function publishingDb() {
     if (sql.startsWith('SELECT s.id,s.caption,s.status,s.scheduled_at,s.link_url,s.media_url,a.featured_image_url')) { const post=posts.get(params[1]); return {rows:post?[{...post,featured_image_url:article.featured_image_url}]:[]}; }
     if (sql.startsWith("UPDATE social_posts SET status='publishing'")) { const post=[...posts.values()].find(item=>item.id===params[1]); if(!post||!['draft','failed'].includes(post.status)) return {rowCount:0,rows:[]}; post.status='publishing'; return {rowCount:1,rows:[{id:post.id}]}; }
     if (sql.startsWith("UPDATE social_posts SET status='published'")) { const post=[...posts.values()].find(item=>item.id===params[3]); if(post){post.status='published';post.published_url=params[1];} return {rowCount:post?1:0,rows:[]}; }
+    if (sql.startsWith("UPDATE social_posts SET status='draft'")) { const post=[...posts.values()].find(item=>item.id===params[2]); if(post){post.status='draft';post.last_error=params[0];} return {rowCount:post?1:0,rows:[]}; }
     if (sql.startsWith("UPDATE social_posts SET status='failed'")) { const post=[...posts.values()].find(item=>item.id===params[2]); if(post){post.status='failed';post.last_error=params[0];} return {rowCount:post?1:0,rows:[]}; }
     throw new Error('Unexpected SQL: '+sql);
   }};
@@ -26,6 +27,10 @@ test('new published articles auto-post to connected enabled Facebook, Instagram 
   const result=await social.publishArticle('article-1');
   assert.deepEqual(sent.map(item=>item.platform),['facebook','instagram','x']);
   for(const p of ['facebook','instagram','x']) assert.equal(db.posts.get(p).status,'published');
+  const xCaption = db.posts.get('x').caption;
+  assert.ok(xCaption.includes('/articles/a-new-article'), 'X caption must retain the full article link');
+  const xWeightedLength = xCaption.replace(/https?:\/\/[^\s<>()]+/gi, 'x'.repeat(23)).split('').reduce((total, char) => total + (char.codePointAt(0) > 0x7f ? 2 : 1), 0);
+  assert.ok(xWeightedLength <= 280, 'X article caption must fit within the 280 weighted-character limit');
   assert.equal(result.tiktok.skipped,true);
   assert.equal(sent.some(item=>item.platform==='tiktok'),false);
   assert.equal(db.posts.get('tiktok').media_url, 'https://cdn.example.com/article.jpg');
@@ -41,4 +46,27 @@ test('TikTok article photo captions include the article title and excerpt withou
   assert.equal(post.caption, 'A new article\n\nA useful article excerpt');
   assert.equal(post.caption.includes('http'), false);
   assert.doesNotMatch(post.caption, /read the full article/i);
+});
+
+
+test('X auto-publish stores actionable provider diagnostics when X rejects a post', async () => {
+  const db = publishingDb();
+  const providerError = Object.assign(new Error('X rejected the request'), {
+    providerHttpStatus: 403,
+    providerCode: 'client-not-enrolled',
+  });
+  const oauth = {
+    status: async () => ({ connected: true, auto_post_enabled: true }),
+    publish: async platform => {
+      if (platform === 'x') throw providerError;
+      return { id: platform + '-receipt', url: 'https://social.example/' + platform };
+    },
+  };
+  const social = socialService(db, { oauth, linkedin: { status: async () => ({ connected: false }) } });
+  const result = await social.publishArticle('article-1');
+  assert.equal(result.x.status, 'draft');
+  assert.match(result.x.error, /HTTP 403/);
+  assert.match(result.x.error, /client-not-enrolled/);
+  assert.equal(db.posts.get('x').status, 'draft');
+  assert.match(db.posts.get('x').last_error, /client-not-enrolled/);
 });

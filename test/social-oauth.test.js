@@ -639,3 +639,38 @@ test('TikTok legacy authorizations without app-key metadata remain connected unt
     if (old === undefined) delete process.env.TIKTOK_CLIENT_KEY; else process.env.TIKTOK_CLIENT_KEY = old;
   }
 });
+
+
+test('X publish errors preserve HTTP status and provider error details', async () => {
+  const oldFetch = globalThis.fetch;
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-x-publish-diagnostics-test-secret-2026' });
+  db.rows.set('social_oauth_x_access_token_enc', security.encrypt('x-user-access-token'));
+  globalThis.fetch = async (input, init = {}) => {
+    assert.equal(String(input), 'https://api.x.com/2/tweets');
+    assert.equal(init.method, 'POST');
+    return {
+      ok: false,
+      status: 403,
+      json: async () => ({
+        title: 'Client Forbidden',
+        detail: 'The project is not enrolled for this endpoint.',
+        type: 'client-not-enrolled',
+      }),
+    };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    await assert.rejects(
+      () => oauth.publish('x', { caption: 'A test article post' }),
+      error => {
+        assert.match(error.message, /project is not enrolled/i);
+        assert.equal(error.providerHttpStatus, 403);
+        assert.equal(error.providerCode, 'client-not-enrolled');
+        return true;
+      },
+    );
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+});
