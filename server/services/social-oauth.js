@@ -18,6 +18,23 @@ const providerKeys = {
   tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
 };
 const safeJson = async response => response.json().catch(() => ({}));
+const xApiError = (response, data, fallback) => {
+  const providerErrors = Array.isArray(data?.errors) ? data.errors : [];
+  const first = providerErrors[0] || data?.error || {};
+  const messages = [
+    data?.detail,
+    first?.message,
+    first?.detail,
+    first?.title,
+    data?.error_description,
+  ].filter(value => typeof value === 'string' && value.trim());
+  const message = [...new Set(messages)][0] || fallback;
+  const error = new Error(message + ' (HTTP ' + response.status + ')');
+  error.providerHttpStatus = Number(response.status) || null;
+  error.providerCode = first?.type || first?.code || data?.type || data?.code || null;
+  error.providerLogId = data?.request_id || data?.trace_id || null;
+  return error;
+};
 const tiktokErrorDetails = data => data?.error || data?.data?.error || {};
 const hasTikTokApiError = data => {
   const code = tiktokErrorDetails(data).code;
@@ -410,7 +427,10 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     }
     if (provider === 'x') {
       const response = await providerFetch('https://api.x.com/2/tweets', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(20000) });
-      const data = await safeJson(response); if (!response.ok || data.errors?.length || !data.data?.id) throw new Error(data.detail || 'X post failed. Check the app write permissions and user authorization.');
+      const data = await safeJson(response);
+      if (!response.ok || data.errors?.length || !data.data?.id) {
+        throw xApiError(response, data, 'X rejected the post. Check the X app project, user-context authorization, tweet.write scope and account posting eligibility.');
+      }
       return { id: data.data.id, url: 'https://x.com/i/web/status/' + data.data.id };
     }
     if (provider === 'tiktok') {
