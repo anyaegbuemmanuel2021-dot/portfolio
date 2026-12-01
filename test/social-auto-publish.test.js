@@ -28,8 +28,8 @@ test('new published articles auto-post to connected enabled Facebook, Instagram 
   assert.deepEqual(sent.map(item=>item.platform),['facebook','instagram','x']);
   for(const p of ['facebook','instagram','x']) assert.equal(db.posts.get(p).status,'published');
   const xCaption = db.posts.get('x').caption;
-  assert.match(xCaption, /https?:\\/\\/localhost:8787\\/articles\\/a-new-article|https?:\\/\\/[^\\s]+\\/articles\\/a-new-article/);
-  const xWeightedLength = xCaption.replace(/https?:\\/\\/[^\\s<>()]+/gi, 'x'.repeat(23)).split('').reduce((total, char) => total + (char.codePointAt(0) > 0x7f ? 2 : 1), 0);
+  assert.ok(xCaption.includes('/articles/a-new-article'), 'X caption must retain the full article link');
+  const xWeightedLength = xCaption.replace(/https?:\/\/[^\s<>()]+/gi, 'x'.repeat(23)).split('').reduce((total, char) => total + (char.codePointAt(0) > 0x7f ? 2 : 1), 0);
   assert.ok(xWeightedLength <= 280, 'X article caption must fit within the 280 weighted-character limit');
   assert.equal(result.tiktok.skipped,true);
   assert.equal(sent.some(item=>item.platform==='tiktok'),false);
