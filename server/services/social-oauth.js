@@ -402,7 +402,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const text = String(caption || '').trim().slice(0, provider === 'x' ? 280 : provider === 'tiktok' ? 4000 : 2200);
     if (provider === 'facebook') {
       const pageId = await get('facebook', 'account_id');
-      const isVideo = /\\.mp4(?:$|\\?)/i.test(String(mediaUrl || ''));
+      const isVideo = /\.mp4(?:$|\?)/i.test(String(mediaUrl || ''));
       const body = new URLSearchParams({ [isVideo ? 'description' : 'message']: text, access_token: token });
       if (isVideo) body.set('file_url', validMedia(mediaUrl));
       else if (linkUrl) body.set('link', linkUrl);
