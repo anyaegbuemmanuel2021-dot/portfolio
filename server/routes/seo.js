@@ -70,7 +70,7 @@ const slugMatch = (path, type) => {
   const m = canonicalPath(path).match(new RegExp('^/' + type + '/([^/]+)$'));
   return m ? decodeURIComponent(m[1]) : null;
 };
-const metaTags = ({ canonical, title, description, image, imageAlt = title, type = 'website', jsonLd, publishedTime, modifiedTime }) => {
+const metaTags = ({ canonical, title, description, image, imageAlt = title, audio, type = 'website', jsonLd, publishedTime, modifiedTime }) => {
   const feedUrl = new URL('/feed.xml', canonical).href;
   const tags = [
     '<link rel="alternate" type="application/rss+xml" title="Anyaegbu Emmanuel — Articles" href="' + esc(feedUrl) + '">',
@@ -101,6 +101,7 @@ const metaTags = ({ canonical, title, description, image, imageAlt = title, type
     tags.push('<meta name="twitter:image" content="' + esc(image) + '">');
     tags.push('<meta name="twitter:image:alt" content="' + esc(imageAlt) + '">');
   }
+  if (audio) { tags.push('<meta property="og:audio" content="' + esc(audio) + '">'); tags.push('<meta property="og:audio:type" content="audio/wav">'); }
   if (publishedTime) tags.push('<meta property="article:published_time" content="' + esc(publishedTime) + '">');
   if (modifiedTime) tags.push('<meta property="article:modified_time" content="' + esc(modifiedTime) + '">');
   if (jsonLd) tags.push('<script type="application/ld+json">' + JSON.stringify(jsonLd).replace(/</g, '\\u003c') + '</script>');
@@ -111,7 +112,7 @@ async function entityFor(path) {
   if (articleSlug) {
     const requested = articleSlug.toLowerCase();
     const baseSlug = requested.replace(/-[0-9]+[a-z]?$/i, '');
-    const row = (await _db.query("SELECT a.title, a.slug, a.excerpt, a.content_html, a.seo_title, a.seo_description, a.canonical_url, a.featured_image_url, a.author_name, a.published_at, a.updated_at, c.name AS category_name FROM articles a LEFT JOIN article_categories c ON c.id = a.category_id WHERE a.status = 'published' AND (lower(a.slug) = lower($1) OR lower(a.slug) = lower($2)) ORDER BY CASE WHEN lower(a.slug) = lower($1) THEN 0 ELSE 1 END, a.published_at DESC LIMIT 1", [requested, baseSlug])).rows[0];
+    const row = (await _db.query("SELECT a.title, a.slug, a.excerpt, a.content_html, a.seo_title, a.seo_description, a.canonical_url, a.featured_image_url, a.music_url, a.author_name, a.published_at, a.updated_at, c.name AS category_name FROM articles a LEFT JOIN article_categories c ON c.id = a.category_id WHERE a.status = 'published' AND (lower(a.slug) = lower($1) OR lower(a.slug) = lower($2)) ORDER BY CASE WHEN lower(a.slug) = lower($1) THEN 0 ELSE 1 END, a.published_at DESC LIMIT 1", [requested, baseSlug])).rows[0];
     if (row) return { kind: 'article', row };
   }
   const projectSlug = slugMatch(path, 'projects');
@@ -167,7 +168,7 @@ export async function decorateHtml(html, pathname) {
   let title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [null, 'Anyaegbu Emmanuel']).at(1).replace(/<[^>]*>/g, '').trim();
   const descriptionMatch = html.match(/<meta\s+name=["']description["']\s+content=(["'])(.*?)\1/i);
   let description = descriptionMatch?.[2] || '';
-  let image = null, canonical = canonicalUrl(base, path), type = 'website', jsonLd = null;
+  let image = null, audio = null, canonical = canonicalUrl(base, path), type = 'website', jsonLd = null;
   let out = html;
   if (found?.kind === 'article') {
     const a = found.row;
@@ -175,11 +176,13 @@ export async function decorateHtml(html, pathname) {
     description = metaDescription(a.seo_description, a.excerpt || cleanText(a.content_html).slice(0, 500));
     canonical = validUrl(a.canonical_url) || canonicalUrl(base, '/articles/' + encodeURIComponent(a.slug));
     image = imageUrl(a.featured_image_url, base);
+    audio = imageUrl(a.music_url, base);
     type = 'article';
     jsonLd = { '@context': 'https://schema.org', '@type': 'Article', headline: cleanText(a.title), description, articleBody: cleanText(a.content_html).slice(0, 5000) || undefined, mainEntityOfPage: canonical, datePublished: a.published_at || undefined, dateModified: a.updated_at || a.published_at || undefined, image: image ? [image] : undefined, author: { '@type': 'Person', name: a.author_name || 'Anyaegbu Emmanuel Ikenna' }, publisher: { '@type': 'Person', name: 'Anyaegbu Emmanuel Ikenna' } };
     const hero = image ? '<img class="article__hero" src="' + esc(image) + '" alt="' + esc(a.title) + '" loading="eager">' : '';
     const safeArticleHtml = normaliseArticleHeadings(String(a.content_html || '').replace(/href=(["'])[^"']*Emmanuel_Anyaegbu_CV\.pdf(?:\?[^"']*)?\1/gi, 'href="/resume"'));
-    const articleBody = '<h1 class="article__title">' + esc(a.title) + '</h1><div class="article__meta">' + esc([dateOnly(a.published_at), a.category_name, 'By ' + (a.author_name || 'Anyaegbu Emmanuel Ikenna')].filter(Boolean).join(' · ')) + '</div>' + hero + (a.excerpt ? '<p class="article__excerpt">' + esc(a.excerpt) + '</p>' : '') + '<div class="article__body">' + safeArticleHtml + '</div>';
+    const musicPlayer = audio ? '<section class="article__music"><p class="article-card__meta">Original background music</p><audio class="article__audio" controls autoplay loop preload="auto" aria-label="Play article background music" src="' + esc(audio) + '"></audio></section>' : '';
+    const articleBody = '<h1 class="article__title">' + esc(a.title) + '</h1><div class="article__meta">' + esc([dateOnly(a.published_at), a.category_name, 'By ' + (a.author_name || 'Anyaegbu Emmanuel Ikenna')].filter(Boolean).join(' · ')) + '</div>' + hero + musicPlayer + (a.excerpt ? '<p class="article__excerpt">' + esc(a.excerpt) + '</p>' : '') + '<div class="article__body">' + safeArticleHtml + '</div>';
     out = out.replace(/(<article\s+id=["']articleView["'][^>]*>)[\s\S]*?(<\/article>)/i, '$1' + articleBody + '$2');
   } else if (found?.kind === 'project' || found?.kind === 'service') {
     const r = found.row; title = clip((r.seo_title || r.title) + ' | Anyaegbu Emmanuel', 60);
@@ -193,7 +196,7 @@ export async function decorateHtml(html, pathname) {
       out = out.replace(/(<div\s+id=["']articleList["'][^>]*>)[\s\S]*?(<\/div>)/i, '$1' + cards + '$2');
     }
   }
-  const tags = metaTags({ canonical, title, description, image: socialImageUrl(image), imageAlt: found?.kind === 'article' ? found.row.title : title, type, jsonLd, publishedTime: found?.kind === 'article' ? found.row.published_at : undefined, modifiedTime: found?.kind === 'article' ? (found.row.updated_at || found.row.published_at) : undefined });
+  const tags = metaTags({ canonical, title, description, image: socialImageUrl(image), imageAlt: found?.kind === 'article' ? found.row.title : title, audio, type, jsonLd, publishedTime: found?.kind === 'article' ? found.row.published_at : undefined, modifiedTime: found?.kind === 'article' ? (found.row.updated_at || found.row.published_at) : undefined });
   out = out.replace(/<title[^>]*>[\s\S]*?<\/title>/i, '<title>' + esc(title) + '</title>');
   if (/<meta\s+name=["']description["']/i.test(out)) out = out.replace(/<meta\s+name=["']description["'][^>]*>/i, '<meta name="description" content="' + esc(description) + '">');
   else out = out.replace(/<\/head>/i, '<meta name="description" content="' + esc(description) + '">\n</head>');
