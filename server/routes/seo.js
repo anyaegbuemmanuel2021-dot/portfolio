@@ -111,7 +111,7 @@ async function entityFor(path) {
   if (articleSlug) {
     const requested = articleSlug.toLowerCase();
     const baseSlug = requested.replace(/-[0-9]+[a-z]?$/i, '');
-    const row = (await _db.query("SELECT a.title, a.slug, a.excerpt, a.content_html, a.seo_title, a.seo_description, a.canonical_url, a.featured_image_url, a.author_name, a.published_at, a.updated_at, c.name AS category_name FROM articles a LEFT JOIN article_categories c ON c.id = a.category_id WHERE a.status = 'published' AND (lower(a.slug) = lower($1) OR lower(a.slug) = lower($2)) ORDER BY CASE WHEN lower(a.slug) = lower($1) THEN 0 ELSE 1 END, a.published_at DESC LIMIT 1", [requested, baseSlug])).rows[0];
+    const row = (await _db.query("SELECT a.title, a.slug, a.excerpt, a.content_html, a.seo_title, a.seo_description, a.canonical_url, COALESCE(a.featured_image_url,(SELECT ai.url FROM article_images ai WHERE ai.article_id=a.id ORDER BY ai.sort_order ASC LIMIT 1)) AS featured_image_url, a.author_name, a.published_at, a.updated_at, c.name AS category_name FROM articles a LEFT JOIN article_categories c ON c.id = a.category_id WHERE a.status = 'published' AND (lower(a.slug) = lower($1) OR lower(a.slug) = lower($2)) ORDER BY CASE WHEN lower(a.slug) = lower($1) THEN 0 ELSE 1 END, a.published_at DESC LIMIT 1", [requested, baseSlug])).rows[0];
     if (row) return { kind: 'article', row };
   }
   const projectSlug = slugMatch(path, 'projects');

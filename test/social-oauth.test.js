@@ -674,3 +674,31 @@ test('X publish errors preserve HTTP status and provider error details', async (
     globalThis.fetch = oldFetch;
   }
 });
+
+
+test('Facebook publishes MP4 article media as a native Page video instead of a link feed post', async () => {
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-facebook-video-test-secret-2026' });
+  db.rows.set('social_oauth_facebook_access_token_enc', security.encrypt('facebook-page-token'));
+  db.rows.set('social_oauth_facebook_account_id', 'test-page-123');
+  const oldFetch = globalThis.fetch;
+  let calledUrl, requestBody;
+  globalThis.fetch = async (input, init = {}) => {
+    calledUrl = new URL(input);
+    requestBody = new URLSearchParams(init.body);
+    return { ok: true, status: 200, json: async () => ({ id: 'test-page-123_987654' }) };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    const result = await oauth.publish('facebook', {
+      caption: 'An article with background music',
+      mediaUrl: 'https://media.example.com/article-video.mp4',
+      linkUrl: 'https://portfolio.example/articles/example',
+    });
+    assert.equal(calledUrl.pathname, '/v27.0/test-page-123/videos');
+    assert.equal(requestBody.get('file_url'), 'https://media.example.com/article-video.mp4');
+    assert.equal(requestBody.get('description'), 'An article with background music');
+    assert.equal(requestBody.has('link'), false);
+    assert.equal(result.media_type, 'video');
+  } finally { globalThis.fetch = oldFetch; }
+});

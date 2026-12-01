@@ -25,8 +25,8 @@ const service = {
 const db = {
   async query(sql, params = []) {
     if (sql.includes("key = 'canonical_base'")) return { rows: [{ value: 'https://portfolio.example/' }] };
+    if (sql.includes('FROM articles') && sql.includes('lower(a.slug)')) return { rows: params[0] === 'draft' ? [] : [{ ...article, featured_image_url: article.featured_image_url || 'https://cdn.example.com/inline.webp' }] };
     if (sql.includes('FROM article_images')) return { rows: [{ article_id: 'article-1', url: 'https://cdn.example.com/inline.webp', alt: 'Article illustration' }] };
-    if (sql.includes('FROM articles') && sql.includes('lower(a.slug)')) return { rows: params[0] === 'draft' ? [] : [article] };
     if (sql.includes('FROM articles') && (sql.includes('excerpt FROM articles') || sql.includes('content_html'))) return { rows: [article] };
     if (sql.includes('FROM articles') && sql.includes('canonical_url')) { assert.match(sql, /SELECT id, title, slug/); return { rows: [article] }; }
     if (sql.includes('FROM projects')) return { rows: sql.includes('is_published = TRUE') && !project.is_published ? [] : [project] };
@@ -210,4 +210,19 @@ test('article SEO lookup accepts the same numeric slug aliases as the public art
   const decorated = await decorateHtml(html, '/articles/search-ready-article-2');
   assert.match(decorated, /<h1 class="article__title">Search Ready Article<\/h1>/);
   assert.match(decorated, /<link rel="canonical" href="https:\/\/portfolio\.example\/articles\/search-ready-article">/);
+});
+
+
+test('article social preview falls back to the first gallery image when no featured image is set', async () => {
+  const previousImage = article.featured_image_url;
+  article.featured_image_url = null;
+  try {
+    const shell = '<!doctype html><html><head><title>Article</title><meta name="description" content="Old description"></head><body><article id="articleView">Loading</article></body></html>';
+    const html = await decorateHtml(shell, '/articles/search-ready-article');
+    assert.match(html, /property="og:image" content="https:\/\/cdn\.example\.com\/inline\.webp"/);
+    assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    assert.match(html, /name="twitter:image" content="https:\/\/cdn\.example\.com\/inline\.webp"/);
+  } finally {
+    article.featured_image_url = previousImage;
+  }
 });
