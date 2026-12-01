@@ -19,6 +19,20 @@ const truncateXText = (value, limit) => {
   }
   return result.trimEnd();
 };
+function fitXCaption(caption, linkUrl) {
+  const url = String(linkUrl || '').trim();
+  const linkLine = url ? 'Read the full article: ' + url : '';
+  const body = String(caption || '')
+    .replace(/https?:\/\/[^\s<>()]+/gi, '')
+    .replace(/read the full article:?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!linkLine) return truncateXText(body, 280);
+  const available = Math.max(0, 280 - xWeightedLength(linkLine) - 2);
+  const safeBody = truncateXText(body, available);
+  return safeBody ? safeBody + '\n\n' + linkLine : linkLine;
+}
+
 function xArticleCaption(title, excerpt, url) {
   const linkLine = 'Read the full article: ' + url;
   const suffix = '\n\n\n\n' + linkLine;
@@ -133,7 +147,7 @@ export function socialService(db, { linkedin, oauth } = {}) {
     if (!claim.rowCount) return { skipped: true, reason: 'Social post is already being processed or is not a draft' };
     try {
       await recordEvent(post.id, 'publishing_started', { status: 'publishing' }, { platform, mode: 'automatic' });
-      const result = await oauth.publish(platform, { caption: post.caption, mediaUrl, linkUrl: post.link_url });
+      const result = await oauth.publish(platform, { caption: platform === 'x' ? fitXCaption(post.caption, post.link_url) : post.caption, mediaUrl, linkUrl: post.link_url });
       await db.query("UPDATE social_posts SET status='published',provider_post_id=$1,published_url=$2,last_error=NULL,published_at=$3,updated_at=$3 WHERE id=$4", [result.id || null, result.url || null, now(), post.id]);
       await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform, provider_post_id: result.id || null, published_url: result.url || null });
       return { status: 'published', published_url: result.url || null, provider_id: result.id || null };
