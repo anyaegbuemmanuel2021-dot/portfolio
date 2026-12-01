@@ -8,11 +8,31 @@ const outboxPlatforms = ['facebook', 'instagram', 'linkedin', 'x', 'tiktok'];
 const clean = value => String(value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const firstImage = html => { const match = String(html || '').match(/<img\b[^>]*?src=["']([^"']+)["']/i); return match ? match[1] : null; };
 const tags = value => (Array.isArray(value) ? value : []).map(t => String(t.name || t).replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).slice(0, 5).map(t => '#' + t).join(' ');
+const xWeightedLength = value => String(value || '').replace(/https?:\/\/[^\s<>()]+/gi, 'x'.repeat(23)).split('').reduce((total, char) => total + (char.codePointAt(0) > 0x7f ? 2 : 1), 0);
+const truncateXText = (value, limit) => {
+  let result = '', used = 0;
+  for (const char of Array.from(String(value || ''))) {
+    const weight = char.codePointAt(0) > 0x7f ? 2 : 1;
+    if (used + weight > limit) break;
+    result += char;
+    used += weight;
+  }
+  return result.trimEnd();
+};
+function xArticleCaption(title, excerpt, url) {
+  const linkLine = 'Read the full article: ' + url;
+  const suffix = '\n\n' + linkLine;
+  const safeTitle = truncateXText(title, Math.max(0, 280 - xWeightedLength(suffix)));
+  const prefix = safeTitle ? safeTitle + '\n\n' : '';
+  const safeExcerpt = truncateXText(excerpt, Math.max(0, 280 - xWeightedLength(prefix + linkLine)));
+  return [safeTitle, safeExcerpt, linkLine].filter(Boolean).join('\n\n');
+}
 
 function captionFor(platform, article, url) {
   const title = clean(article.title);
   const excerpt = clean(article.excerpt || article.content_html || '').slice(0, 420);
   const hashtags = tags(article.tags);
+  if (platform === 'x') return xArticleCaption(title, excerpt, url);
   if (platform === 'linkedin') return [title, excerpt, 'Read the full article: ' + url, hashtags].filter(Boolean).join('\n\n');
   if (platform === 'instagram') return [title, excerpt, 'Read the full article through the link in bio or story:', url, hashtags || '#WebDevelopment #ProfessionalGrowth'].filter(Boolean).join('\n\n');
   if (platform === 'tiktok') return [title, excerpt].filter(Boolean).join('\n\n').slice(0, 4000);
