@@ -156,17 +156,17 @@ test('article and static HTML pages receive clean canonical and social metadata'
 test('article listings expose article links without injecting SEO-only project or service sections', async () => {
   const shell = '<!doctype html><html><head><title>Listing</title><meta name="description" content="A useful listing page description for visitors and search engines."></head><body><div id="articleList"></div></body></html>';
   const articles = await decorateHtml(shell, '/articles');
-  assert.match(articles, /href="\\/articles\\/search-ready-article"/);
+  assert.ok(articles.includes('href="/articles/search-ready-article"'));
 
   // Project and service listings are rendered by the frontend itself. SEO
   // decoration must not append extra index-link sections to either page.
   const projects = await decorateHtml(shell, '/projects');
-  assert.doesNotMatch(projects, /Explore individual project case studies/);
-  assert.doesNotMatch(projects, /href="\\/projects\\/seo-project"/);
+  assert.ok(!projects.includes('Explore individual project case studies'));
+  assert.ok(!projects.includes('href="/projects/seo-project"'));
 
   const services = await decorateHtml(shell, '/services');
-  assert.doesNotMatch(services, /Explore individual service details/);
-  assert.doesNotMatch(services, /href="\\/services\\/website-development"/);
+  assert.ok(!services.includes('Explore individual service details'));
+  assert.ok(!services.includes('href="/services/website-development"'));
 });
 
 test('unpublished article slugs return a real 404 instead of an indexable article shell', async () => {
