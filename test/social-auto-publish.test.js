@@ -67,7 +67,7 @@ test('X publisher trims an overlong stored caption while preserving the full art
   const x = sent.find(item => item.platform === 'x');
   assert.ok(x);
   assert.ok(x.caption.includes(post.link_url), 'full article URL must survive truncation');
-  assert.ok(x.caption.length <= 280, 'X caption must fit the provider character cap');
+  const weightedLength = x.caption.replace(/https?:\/\/[^\\s<>()]+/gi, 'x'.repeat(23)).split('').reduce((total, char) => total + (char.codePointAt(0) > 0x7f ? 2 : 1), 0);\n  assert.ok(weightedLength <= 280, 'X caption must fit the provider weighted-character cap');
   assert.ok(x.caption.startsWith('A long headline'));
 });
 
