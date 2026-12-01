@@ -108,7 +108,7 @@ export function cloudinaryStorageProvider(options = config.storage.cloudinary) {
   if (!cloudName || !apiKey || !apiSecret) throw new Error('Cloudinary storage requires CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET');
   if (!/^[a-z0-9-]+$/i.test(cloudName)) throw new Error('Invalid CLOUDINARY_CLOUD_NAME');
   const base = `https://api.cloudinary.com/v1_1/${cloudName}`;
-  const resourceType = key => /\.(mp4|mov)$/i.test(key) ? 'video' : /\.(pdf|docx|wav)$/i.test(key) ? 'raw' : 'image';
+  const resourceType = key => /\.mp4$/i.test(key) ? 'video' : /\.(pdf|docx|wav)$/i.test(key) ? 'raw' : 'image';
   const publicId = key => { const value = safeKey(key); return resourceType(value) === 'raw' ? value : value.replace(/\.[^.\/]+$/, ''); };
   const sign = params => {
     const canonical = Object.keys(params).sort().map(k => `${k}=${params[k]}`).join('&');
