@@ -118,9 +118,17 @@ export function socialService(db, { linkedin, oauth } = {}) {
       await recordEvent(post.id, 'published', { status: 'published', published_at: now() }, { platform, provider_post_id: result.id || null, published_url: result.url || null });
       return { status: 'published', published_url: result.url || null, provider_id: result.id || null };
     } catch (error) {
-      const message = String(error.message || (platform + ' publishing failed')).slice(0, 1000);
+      const providerDetails = {
+        ...(error.providerHttpStatus ? { provider_http_status: Number(error.providerHttpStatus) } : {}),
+        ...(error.providerCode ? { provider_code: String(error.providerCode).slice(0, 160) } : {}),
+        ...(error.providerLogId ? { provider_log_id: String(error.providerLogId).slice(0, 160) } : {}),
+      };
+      const diagnostic = Object.keys(providerDetails).length
+        ? ' [' + platform.toUpperCase() + (providerDetails.provider_http_status ? ' HTTP ' + providerDetails.provider_http_status : '') + (providerDetails.provider_code ? '; code ' + providerDetails.provider_code : '') + (providerDetails.provider_log_id ? '; log ID ' + providerDetails.provider_log_id : '') + ']'
+        : '';
+      const message = (String(error.message || (platform + ' publishing failed')) + diagnostic).slice(0, 1000);
       await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, now(), post.id]);
-      await recordEvent(post.id, 'publish_failed', { status: 'draft' }, { platform, error: message, mode: 'automatic' });
+      await recordEvent(post.id, 'publish_failed', { status: 'draft' }, { platform, error: message, mode: 'automatic', ...providerDetails });
       return { status: 'draft', error: message };
     }
   }
