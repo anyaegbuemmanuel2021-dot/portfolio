@@ -15,15 +15,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Trigger Render deployment after successful CI
+      - name: Require Render deployment hook
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         shell: bash
         run: |
           set -euo pipefail
           if [[ -z "${RENDER_DEPLOY_HOOK:-}" ]]; then
-            echo "::warning::RENDER_DEPLOY_HOOK is not configured. The quality checks passed, but no gated Render deployment was triggered."
-            exit 0
+            echo "::error::RENDER_DEPLOY_HOOK is not configured. Refusing to report a successful gated deployment."
+            exit 1
           fi
-          curl --fail --silent --show-error --request POST --output /dev/null "$RENDER_DEPLOY_HOOK"
+          if [[ ! "$RENDER_DEPLOY_HOOK" =~ ^https://api\.render\.com/deploy/ ]]; then
+            echo "::error::RENDER_DEPLOY_HOOK is not a valid Render deploy-hook URL."
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 20 --request POST --output /dev/null "$RENDER_DEPLOY_HOOK"
           echo "Render accepted the deployment request after successful quality checks."
