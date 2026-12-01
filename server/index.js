@@ -45,7 +45,7 @@ export async function buildApp({ db, storage, mailer } = {}) {
       const access = await auth.resolve(ctx.cookies.sid);
       if (!access?.admin.permissions.includes('media')) throw new HttpError(404, 'Media not found');
     }
-    const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'audio/wav']);
+    const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'audio/wav', 'video/mp4']);
     if (!allowedTypes.has(record.mime_type)) throw new HttpError(404, 'Media not found');
     let body;
     try {
