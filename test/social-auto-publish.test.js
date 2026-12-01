@@ -49,6 +49,28 @@ test('TikTok article photo captions include the article title and excerpt withou
 });
 
 
+test('X publisher trims an overlong stored caption while preserving the full article URL', async () => {
+  const db = publishingDb();
+  const sent = [];
+  const oauth = {
+    status: async () => ({ connected: true, auto_post_enabled: true }),
+    publish: async (platform, payload) => {
+      sent.push({ platform, ...payload });
+      return { id: 'x-receipt', url: 'https://x.com/i/web/status/123' };
+    },
+  };
+  const social = socialService(db, { oauth, linkedin: { status: async () => ({ connected: false }) } });
+  await social.enqueueArticle('article-1');
+  const post = db.posts.get('x');
+  post.caption = 'A long headline and excerpt '.repeat(40) + ' Read the full article: ' + post.link_url;
+  await social.publishArticle('article-1');
+  const x = sent.find(item => item.platform === 'x');
+  assert.ok(x);
+  assert.ok(x.caption.includes(post.link_url), 'full article URL must survive truncation');
+  assert.ok(x.caption.length <= 280, 'X caption must fit the provider character cap');
+  assert.ok(x.caption.startsWith('A long headline'));
+});
+
 test('X auto-publish stores actionable provider diagnostics when X rejects a post', async () => {
   const db = publishingDb();
   const providerError = Object.assign(new Error('X rejected the request'), {
