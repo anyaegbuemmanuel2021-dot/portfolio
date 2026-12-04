@@ -30,7 +30,7 @@ export async function buildApp({ db, storage, mailer } = {}) {
   assertConfig(); db ||= await connect(); storage ||= createStorage(); mailer ||= createMailer(); attachDb(db); setSeoDb(db);
   if (process.env.AUTO_MIGRATE !== 'false') await migrate(db, m => log.info('migration ' + m)); await seed(db);
   const auth = authService(db, mailer); const media = mediaService(db, storage); await media.repairPublicUrls(); const legacyLocalStorage = localStorageProvider(); const ads = adService(db);
-  const analytics = analyticsService(db, { siteHost: new URL(config.siteUrl).hostname }); const email = emailService(db, mailer); const leads = leadService(db, { mailer }); const linkedin = linkedinService(db); const oauth = socialOAuthService(db); const social = socialService(db, { linkedin, oauth }); const articles = articleService(db, { syncUsage: media.syncUsage, onPublished: articleId => social.publishArticle(articleId) });
+  const analytics = analyticsService(db, { siteHost: new URL(config.siteUrl).hostname }); await analytics.purgeVisitorDetails(); const email = emailService(db, mailer); const leads = leadService(db, { mailer }); const linkedin = linkedinService(db); const oauth = socialOAuthService(db); const social = socialService(db, { linkedin, oauth }); const articles = articleService(db, { syncUsage: media.syncUsage, onPublished: articleId => social.publishArticle(articleId) });
   const app = createApp({ log, db });
   // Public, same-origin media delivery. Object-storage credentials remain server-side.
   app.get('/api/media/file', async ctx => {
@@ -85,7 +85,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { app, db, deps } = await buildApp(); const social = deps.social; const server = app.server().listen(config.port, () => log.info('listening', { port: config.port, env: config.env, db: db.dialect }));
   const publishDueArticles = async () => { await deps.articles.publishDue(); };
   const publishDueSocialPosts = async () => { const result = await social.publishDuePosts({ limit: 25 }); if (result.processed) log.info('scheduled social posts processed', { processed: result.processed, results: result.results }); };
-  const bg = setInterval(() => {
+  const visitorRetention = setInterval(() => deps.analytics.purgeVisitorDetails().catch(err => log.error('visitor retention cleanup failed', { error: err.message })), 24 * 60 * 60e3); visitorRetention.unref();\n  const bg = setInterval(() => {
     publishDueArticles().catch(err => log.error('scheduled article publishing failed', { error: err.message }));
     publishDueSocialPosts().catch(err => log.error('scheduled social publishing failed', { error: err.message }));
   }, 30e3); bg.unref();
