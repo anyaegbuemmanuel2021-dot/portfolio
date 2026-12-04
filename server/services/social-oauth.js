@@ -28,7 +28,10 @@ const xApiError = (response, data, fallback) => {
     first?.title,
     data?.error_description,
   ].filter(value => typeof value === 'string' && value.trim());
-  const message = [...new Set(messages)][0] || fallback;
+  const providerMessage = [...new Set(messages)][0] || fallback;
+  const message = response.status === 402
+    ? providerMessage + ' Check the X Developer Console credit balance for the app connected to this portfolio; X will continue rejecting publishing requests until credits are available.'
+    : providerMessage;
   const error = new Error(message + ' (HTTP ' + response.status + ')');
   error.providerHttpStatus = Number(response.status) || null;
   error.providerCode = first?.type || first?.code || data?.type || data?.code || null;

@@ -257,5 +257,26 @@ function systemView(tab = 'security') {
   return h('div', {}, h('h1', {}, 'Security & system'), h('div', { class: 'tabs', role: 'tablist' }, Object.entries(tabs).map(([k, l]) => h('a', { class: 'btn', role: 'tab', 'aria-selected': String(k === tab), href: '#/system/' + k }, l))), body);
 }
 
-async function start() { await render(); }
-(async () => { try { const r = await api('GET', '/auth/me', undefined, { quiet: true }); session.csrf = r.data.csrf; session.admin = r.data.admin; } catch { /* not signed in */ } render(); })();
+let sessionRefreshTimer = null;
+function keepAdminSessionFresh() {
+  if (sessionRefreshTimer) return;
+  const refresh = async () => {
+    if (!session.admin || document.visibilityState !== 'visible') return;
+    try {
+      const r = await api('GET', '/auth/me', undefined, { quiet: true });
+      session.csrf = r.data.csrf;
+      session.admin = r.data.admin;
+    } catch (error) {
+      if (error.status === 401) session.onExpire();
+    }
+  };
+  // Refresh well inside the server's 60-minute idle window while the admin
+  // dashboard is actively open. The server's absolute session expiry remains
+  // unchanged, and hidden tabs do not generate background traffic.
+  sessionRefreshTimer = setInterval(refresh, 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refresh();
+  });
+}
+async function start() { keepAdminSessionFresh(); await render(); }
+(async () => { try { const r = await api('GET', '/auth/me', undefined, { quiet: true }); session.csrf = r.data.csrf; session.admin = r.data.admin; await start(); } catch { /* not signed in */ render(); } })();
