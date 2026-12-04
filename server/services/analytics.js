@@ -46,6 +46,7 @@ export function analyticsService(db, { siteHost }) {
       await db.query('INSERT INTO analytics_events (id,type,path,ref_id,day,created_at,visitor_hash,category,label,utm_source,utm_medium,utm_campaign) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
         [randomUUID(), event, path, clean(ref_id, 160), day, now(), vh, clean(category, 60), clean(label, 100), a.utm_source, a.utm_medium, a.utm_campaign]);
     },
+    async purgeVisitorDetails() { const expiry = new Date(Date.now() - 30 * 864e5).toISOString(); return (await db.query('DELETE FROM visitor_details WHERE created_at < $1', [expiry])).rowCount; },
     async listVisitors({ limit = 100 } = {}) {
       const n = Math.max(1, Math.min(200, Number(limit) || 100));
       return (await db.query('SELECT id, ip_address, path, referrer_host, source, user_agent, device_type, device_model, operating_system, browser, screen_resolution, language, created_at FROM visitor_details WHERE created_at >= $1 ORDER BY created_at DESC LIMIT $2',
@@ -72,7 +73,7 @@ export function analyticsService(db, { siteHost }) {
         ads: { impressions: await cnt('SELECT COALESCE(SUM(count),0) AS c FROM ad_impressions WHERE day >= $1 AND day <= $2'), clicks: await cnt('SELECT COALESCE(SUM(count),0) AS c FROM ad_clicks WHERE day >= $1 AND day <= $2') },
       };
     },
-    async purge(days) { const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10); let n = 0; for (const t of ['page_views', 'analytics_events', 'conversion_events', 'project_views', 'article_views', 'traffic_sources', 'ad_impressions', 'ad_clicks', 'visitor_details']) n += (await db.query(`DELETE FROM ${t} WHERE day < $1`, [cut])).rowCount; await db.query('DELETE FROM application_logs WHERE created_at < $1', [new Date(Date.now() - 30 * 864e5).toISOString()]); return n; },
+    async purge(days) { const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10); let n = 0; for (const t of ['page_views', 'analytics_events', 'conversion_events', 'project_views', 'article_views', 'traffic_sources', 'ad_impressions', 'ad_clicks']) n += (await db.query(`DELETE FROM ${t} WHERE day < $1`, [cut])).rowCount; n += await svc.purgeVisitorDetails(); await db.query('DELETE FROM application_logs WHERE created_at < $1', [new Date(Date.now() - 30 * 864e5).toISOString()]); return n; },
   };
   return svc;
 }
