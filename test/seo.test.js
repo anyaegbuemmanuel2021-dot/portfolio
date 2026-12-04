@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 process.env.SITE_URL = 'https://portfolio.example';
 const { setSeoDb, dynamicText, dynamicHtml, decorateHtml } = await import('../server/routes/seo.js');
+let queryCount = 0;
 const { config } = await import('../server/config.js');
 
 const article = {
@@ -24,6 +25,7 @@ const service = {
 };
 const db = {
   async query(sql, params = []) {
+    queryCount++;
     if (sql.includes("key = 'canonical_base'")) return { rows: [{ value: 'https://portfolio.example/' }] };
     if (sql.includes('FROM article_images')) return { rows: [{ article_id: 'article-1', url: 'https://cdn.example.com/inline.webp', alt: 'Article illustration' }] };
     if (sql.includes('FROM articles') && sql.includes('lower(a.slug)')) return { rows: params[0] === 'draft' ? [] : [article] };
@@ -210,4 +212,15 @@ test('article SEO lookup accepts the same numeric slug aliases as the public art
   const decorated = await decorateHtml(html, '/articles/search-ready-article-2');
   assert.match(decorated, /<h1 class="article__title">Search Ready Article<\/h1>/);
   assert.match(decorated, /<link rel="canonical" href="https:\/\/portfolio\.example\/articles\/search-ready-article">/);
+});
+
+
+test('static page SEO decoration reuses canonical base instead of querying the database on every page view', async () => {
+  setSeoDb(db);
+  queryCount = 0;
+  const shell = '<!doctype html><html><head><title>About</title><meta name="description" content="About page description for visitors and search engines."></head><body></body></html>';
+  await decorateHtml(shell, '/about.html');
+  const firstPageQueries = queryCount;
+  await decorateHtml(shell, '/about.html');
+  assert.equal(queryCount, firstPageQueries, 'repeated page views should use the cached canonical base');
 });
