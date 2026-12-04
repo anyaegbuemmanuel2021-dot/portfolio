@@ -98,6 +98,7 @@ export function adminRoutes(app, { db, auth, articles, media, leads, email, ads,
   app.put('/api/advertisements/network', g('ads'), async ctx => { for (const [k, v] of Object.entries(ctx.body || {})) { if (!['adsense', 'adsense_ads_txt', 'self_managed'].includes(k)) continue; const val = k === 'adsense' ? String(v.value || '').trim() : String(v.value ?? ''); if (k === 'adsense' && val && !/^ca-pub-\d{8,20}$/.test(val)) throw new HttpError(422, 'AdSense publisher ID must look like ca-pub-1234567890123456'); await db.query('INSERT INTO ad_network_settings (key,value,enabled,updated_at) VALUES ($1,$2,$3,$4) ON CONFLICT (key) DO UPDATE SET value = $2, enabled = $3, updated_at = $4', [k, val, !!v.enabled, now()]); } app.invalidate(); await auth.audit(ctx, 'update', 'ad_network'); return ads.network(); });
   // ---- analytics / system ----
   app.get('/api/analytics/summary', g('analytics'), ctx => analytics.summary(ctx.query));
+  app.get('/api/analytics/visitors', g('analytics'), async ctx => ({ data: await analytics.listVisitors({ limit: ctx.query.limit }) }));
   app.get('/api/system/security-status', g('system'), () => ({ checks: securityPosture(config) }));
   app.get('/api/system/overview', g('system'), async ctx => {
     const c = async s => Number((await db.query(s)).rows[0].c); const a = await analytics.summary({}); const m = await media.stats(); const lastB = (await db.query('SELECT created_at, status, verified_at FROM backup_history ORDER BY created_at DESC LIMIT 1')).rows[0];
