@@ -29,7 +29,7 @@ export function analyticsService(db, { siteHost }) {
       await db.query('INSERT INTO page_views (id,path,visitor_hash,referrer_host,day,is_test,created_at,utm_source,utm_medium,utm_campaign,utm_content,utm_term) VALUES ($1,$2,$3,$4,$5,FALSE,$6,$7,$8,$9,$10,$11)',
         [randomUUID(), path, vh, host, day, now(), a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.utm_term]);
       const agent = parseAgent(ua);
-      const resolution = /^\\d{2,5}x\\d{2,5}$/.test(String(screen || '')) ? String(screen) : null;
+      const resolution = /^\d{2,5}x\\d{2,5}$/.test(String(screen || '')) ? String(screen) : null;
       const locale = clean(language, 35);
       await db.query('INSERT INTO visitor_details (id,ip_address,path,referrer_host,source,user_agent,device_type,device_model,operating_system,browser,screen_resolution,language,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
         [randomUUID(), clean(ip, 64) || 'unknown', path, host, source, clean(ua, 500), agent.device, agent.model, agent.os, agent.browser, resolution, locale, now()]);
