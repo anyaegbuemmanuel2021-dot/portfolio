@@ -193,7 +193,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
         ...(error.providerHttpStatus ? { provider_http_status: error.providerHttpStatus } : {}),
       } : {};
       const diagnostic = Object.keys(providerDetails).length
-        ? ' [TikTok ' + (providerDetails.provider_code || 'API error') + (providerDetails.provider_log_id ? '; log ID ' + providerDetails.provider_log_id : '') + (providerDetails.provider_http_status ? '; HTTP ' + providerDetails.provider_http_status : '') + ']'
+        ? ' [' + row.platform.toUpperCase() + (providerDetails.provider_code ? '; code ' + providerDetails.provider_code : '') + (providerDetails.provider_subcode ? '; subcode ' + providerDetails.provider_subcode : '') + (providerDetails.provider_trace_id ? '; trace ' + providerDetails.provider_trace_id : '') + (providerDetails.provider_log_id ? '; log ID ' + providerDetails.provider_log_id : '') + (providerDetails.provider_http_status ? '; HTTP ' + providerDetails.provider_http_status : '') + ']'
         : '';
       const message = (String(error.message || 'Social publishing failed') + diagnostic).slice(0, 1000);
       await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, new Date().toISOString(), row.id]);
