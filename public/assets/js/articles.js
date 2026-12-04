@@ -162,7 +162,44 @@
       var link = document.head.querySelector('link[rel=canonical]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'canonical' })); link.href = a.canonical_url || link.href || location.origin + '/articles/' + a.slug;
       box.textContent = ''; box.appendChild(el('h1', 'article__title', a.title)); box.appendChild(el('div', 'article__meta', [fmt(a.published_at), a.category_name, 'By ' + (a.author_name || 'Anyaegbu Emmanuel Ikenna')].filter(Boolean).join(' · ')));
       if (safeImg(a.featured_image_url)) { var h = el('img', 'article__hero'); attachImage(h, a.featured_image_url); h.alt = ''; box.appendChild(h); }
-      if (a.music_url && (a.music_url.indexOf('https://') === 0 || a.music_url.charAt(0) === '/')) { var music = el('section', 'article__music'); var musicTitle = el('p', 'article-card__meta', 'Original background music'); var player = el('audio', 'article__audio'); player.controls = true; player.preload = 'none'; player.loop = true; player.volume = 0.35; player.setAttribute('aria-label', 'Play article background music'); player.src = a.music_url; music.append(musicTitle, player); box.appendChild(music); }
+      if (a.music_url && (a.music_url.indexOf('https://') === 0 || a.music_url.charAt(0) === '/')) {
+        var musicUrl = new URL(a.music_url, window.location.origin).href;
+        setMeta('og:audio', musicUrl, 1);
+        setMeta('og:audio:type', 'audio/wav', 1);
+        var music = el('section', 'article__music');
+        var musicTitle = el('p', 'article-card__meta', 'Original background music');
+        var player = el('audio', 'article__audio');
+        player.controls = true;
+        player.autoplay = true;
+        player.preload = 'auto';
+        player.loop = true;
+        player.volume = 0.35;
+        player.setAttribute('aria-label', 'Play article background music');
+        player.src = musicUrl;
+        var playButton = el('button', 'btn btn--primary btn--sm', 'Play article music');
+        playButton.type = 'button';
+        playButton.hidden = true;
+        playButton.addEventListener('click', function () {
+          player.play().then(function () { playButton.hidden = true; }).catch(function () {
+            playButton.hidden = false;
+            playButton.textContent = 'Tap to play article music';
+          });
+        });
+        player.addEventListener('playing', function () { playButton.hidden = true; });
+        player.addEventListener('error', function () {
+          playButton.hidden = false;
+          playButton.textContent = 'Music unavailable — try again';
+        });
+        music.append(musicTitle, player, playButton);
+        box.appendChild(music);
+        var autoplayAttempt = player.play();
+        if (autoplayAttempt && typeof autoplayAttempt.catch === 'function') {
+          autoplayAttempt.catch(function () {
+            playButton.hidden = false;
+            playButton.textContent = 'Tap to play article music';
+          });
+        }
+      }
       var body = el('div', 'article__body'); body.innerHTML = a.content_html; Array.prototype.forEach.call(body.querySelectorAll('img'), function (img) { var src = img.getAttribute('src') || ''; if (/^\/api\/media\/file\?/.test(src)) { img.removeAttribute('src'); attachImage(img, src); } }); box.appendChild(body); // server-rendered from escaped Markdown (no raw HTML possible)
       var ad = el('div', 'ad-slot'); ad.hidden = true; ad.setAttribute('data-ad-slot', 'article'); box.appendChild(ad);
       if (a.tags && a.tags.length) { var tg = el('div', 'article__tags'); a.tags.forEach(function (x) { tg.appendChild(el('span', 'article__tag', '#' + x.name)); }); box.appendChild(tg); }
