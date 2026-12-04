@@ -155,6 +155,9 @@ export function socialService(db, { linkedin, oauth } = {}) {
       const providerDetails = {
         ...(error.providerHttpStatus ? { provider_http_status: Number(error.providerHttpStatus) } : {}),
         ...(error.providerCode ? { provider_code: String(error.providerCode).slice(0, 160) } : {}),
+        ...(error.providerSubcode ? { provider_subcode: String(error.providerSubcode).slice(0, 160) } : {}),
+        ...(error.providerType ? { provider_type: String(error.providerType).slice(0, 160) } : {}),
+        ...(error.providerTraceId ? { provider_trace_id: String(error.providerTraceId).slice(0, 160) } : {}),
         ...(error.providerLogId ? { provider_log_id: String(error.providerLogId).slice(0, 160) } : {}),
       };
       const diagnostic = Object.keys(providerDetails).length
