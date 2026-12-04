@@ -1,7 +1,7 @@
 import { h, $, api, session, toast, modal, confirmBox, form, table, badge, fmtDate, bytes, lineChart, navigationLinkAttributes, dashboardWarnings } from './ui.js';
 import { contentView, articlesView, categoriesTab, mediaView, leadsView, emailView, adsView, analyticsView, socialPostsView } from './views.js';
 const app = $('#app');
-const NAV = [['dashboard', 'Dashboard', '▦'], ['content', 'Website content', '✎'], ['articles', 'Articles', '▤'], ['social', 'Social publishing', '◉'], ['media', 'Media', '▧'], ['leads', 'Leads & CRM', '☎'], ['email', 'Email', '✉'], ['ads', 'Advertising', '₦'], ['analytics', 'Analytics', '↗'], ['system', 'Security & system', '⚙']];
+const NAV = [['dashboard', 'Dashboard', '▦'], ['content', 'Website content', '✎'], ['articles', 'Articles', '▤'], ['social', 'Social publishing', '◉'], ['media', 'Media', '▧'], ['leads', 'Leads & CRM', '☎'], ['email', 'Email', '✉'], ['ads', 'Advertising', '₦'], ['analytics', 'Visitor intelligence', '↗'], ['system', 'Security & system', '⚙']];
 session.onExpire = () => { session.admin = null; renderLogin('Your session expired. Please sign in again.'); };
 
 // ---------- login / reset ----------
