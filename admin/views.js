@@ -367,7 +367,8 @@ export function analyticsView() {
   const from = h('input', { type: 'date', 'aria-label': 'From' }), to = h('input', { type: 'date', 'aria-label': 'To' });
   async function load(f, t) {
     from.value = f; to.value = t;
-    const [summary, visitorResult] = await Promise.all([api('GET', `/analytics/summary?from=${f}&to=${t}`), api('GET', '/analytics/visitors?limit=100')]);\n    const a = summary.data, visitors = visitorResult.data || [];
+    const [summary, visitorResult] = await Promise.all([api('GET', `/analytics/summary?from=${f}&to=${t}`), api('GET', '/analytics/visitors?limit=100')]);
+    const a = summary.data, visitors = visitorResult.data || [];
     const card = (n, l) => h('div', { class: 'card' }, h('div', { class: 'n' }, n), h('div', { class: 'l' }, l));
     const panels = [
       ['Top pages', a.top_pages, [{ label: 'Page', k: 'path' }, { label: 'Views', k: 'views' }]],
