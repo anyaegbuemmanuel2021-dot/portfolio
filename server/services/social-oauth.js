@@ -18,6 +18,17 @@ const providerKeys = {
   tiktok: { id: 'TIKTOK_CLIENT_KEY', secret: 'TIKTOK_CLIENT_SECRET' },
 };
 const safeJson = async response => response.json().catch(() => ({}));
+export function metaApiError(response, data = {}, fallback = 'Meta API request failed') {
+  const details = data?.error || data?.data?.error || (Array.isArray(data?.errors) ? data.errors[0] : {}) || {};
+  const message = details.message || data?.error_description || data?.message || data?.detail || fallback + ' (HTTP ' + response.status + ')';
+  const error = new Error(message);
+  error.providerHttpStatus = Number(response.status) || null;
+  error.providerCode = details.code == null ? null : String(details.code);
+  error.providerSubcode = details.error_subcode == null ? null : String(details.error_subcode);
+  error.providerType = details.type || null;
+  error.providerTraceId = details.fbtrace_id || data?.fbtrace_id || null;
+  return error;
+}
 const xApiError = (response, data, fallback) => {
   const providerErrors = Array.isArray(data?.errors) ? data.errors : [];
   const first = providerErrors[0] || data?.error || {};
@@ -124,7 +135,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     // on the provider API origin and fail closed rather than following redirects.
     const response = await providerFetch(trustedUrl, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000), redirect: 'error' });
     const data = await safeJson(response);
-    if (!response.ok || data.errors?.length || data.error) throw new Error(data.detail || data.error?.message || 'Provider profile request failed (HTTP ' + response.status + ')');
+    if (!response.ok || data.errors?.length || data.error) throw metaApiError(response, data, 'Provider profile request failed');
     return data;
   };
   async function saveTokens(provider, data, profile) {
@@ -194,7 +205,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       }), { signal: AbortSignal.timeout(20000) });
       const tokenData = await safeJson(tokenResponse);
       if (!tokenResponse.ok || !tokenData.access_token) {
-        throw new Error(tokenData.error?.message || 'Meta Facebook authorization-code exchange failed. Check the Facebook Login for Business configuration and exact callback URL.');
+        throw metaApiError(tokenResponse, tokenData, 'Meta Facebook authorization-code exchange failed. Check the Facebook Login for Business configuration and exact callback URL.');
       }
 
       // User-token configurations can be exchanged for a longer-lived token.
@@ -248,7 +259,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       }), { signal: AbortSignal.timeout(20000) });
       const tokenData = await safeJson(tokenResponse);
       if (!tokenResponse.ok || !tokenData.access_token) {
-        throw new Error(tokenData.error?.message || 'Meta Unified Login token exchange failed. Verify the Meta app credentials and exact Instagram callback URL.');
+        throw metaApiError(tokenResponse, tokenData, 'Meta Unified Login token exchange failed. Verify the Meta app credentials and exact Instagram callback URL.');
       }
       let assigned;
       try {
@@ -408,7 +419,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       const body = new URLSearchParams({ message: text, access_token: token });
       if (linkUrl) body.set('link', linkUrl);
       const response = await providerFetch('https://graph.facebook.com/' + META_VERSION + '/' + pageId + '/feed', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: AbortSignal.timeout(30000) });
-      const data = await safeJson(response); if (!response.ok || data.error) throw new Error(data.error?.message || 'Facebook Page publishing failed');
+      const data = await safeJson(response); if (!response.ok || data.error) throw metaApiError(response, data, 'Facebook Page publishing failed');
       return { id: data.id, url: 'https://www.facebook.com/' + data.id.replace('_','/posts/') };
     }
     if (provider === 'instagram') {
@@ -418,14 +429,14 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
       const isVideo = /\.(mp4|mov)(?:$|\?)/i.test(media);
       const igHost = await instagramApiHost();
       const create = await providerFetch(igHost + '/' + META_VERSION + '/' + igId + '/media', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ caption: text, ...(isVideo ? { media_type: 'REELS', video_url: media } : { image_url: media }), access_token: token }), signal: AbortSignal.timeout(30000) });
-      const container = await safeJson(create); if (!create.ok || container.error || !container.id) throw new Error(container.error?.message || 'Instagram media container creation failed');
+      const container = await safeJson(create); if (!create.ok || container.error || !container.id) throw metaApiError(create, container, 'Instagram media container creation failed');
       if (isVideo) {
         let ready = false;
         for (let i=0;i<12;i++) { await new Promise(resolve => setTimeout(resolve, 5000)); const check = await safeJson(await providerFetch(igHost + '/' + META_VERSION + '/' + container.id + '?fields=status_code', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) })); if (check.status_code === 'FINISHED') { ready = true; break; } if (check.status_code === 'ERROR') throw new Error('Instagram could not process the video asset'); }
         if (!ready) throw new Error('Instagram video processing is still pending. Retry after a short wait.');
       }
       const publishResponse = await providerFetch(igHost + '/' + META_VERSION + '/' + igId + '/media_publish', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ creation_id: container.id, access_token: token }), signal: AbortSignal.timeout(30000) });
-      const published = await safeJson(publishResponse); if (!publishResponse.ok || published.error || !published.id) throw new Error(published.error?.message || 'Instagram publish failed');
+      const published = await safeJson(publishResponse); if (!publishResponse.ok || published.error || !published.id) throw metaApiError(publishResponse, published, 'Instagram publish failed');
       return { id: published.id, url: 'https://www.instagram.com/' };
     }
     if (provider === 'x') {
