@@ -184,8 +184,11 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
       await auth.audit(ctx, 'publish', 'social_post', row.id, { platform: row.platform, provider_id: result.id });
       return { status: 'published', published_url: result.url || null };
     } catch (error) {
-      const providerDetails = error.providerCode || error.providerLogId || error.providerHttpStatus ? {
+      const providerDetails = error.providerCode || error.providerSubcode || error.providerTraceId || error.providerLogId || error.providerHttpStatus ? {
         ...(error.providerCode ? { provider_code: error.providerCode } : {}),
+        ...(error.providerSubcode ? { provider_subcode: error.providerSubcode } : {}),
+        ...(error.providerType ? { provider_type: error.providerType } : {}),
+        ...(error.providerTraceId ? { provider_trace_id: error.providerTraceId } : {}),
         ...(error.providerLogId ? { provider_log_id: error.providerLogId } : {}),
         ...(error.providerHttpStatus ? { provider_http_status: error.providerHttpStatus } : {}),
       } : {};
