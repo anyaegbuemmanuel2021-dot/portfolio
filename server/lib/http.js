@@ -171,12 +171,30 @@ export function createApp({ log, db }) {
   return app;
 }
 
+// Static files are part of the immutable deployed image. Resolve and
+// validate each successful path once per process instead of repeating multiple
+// realpath/stat syscalls on every page and asset request.
+const staticPathCache = new Map();
+const realRootCache = new Map();
+async function getRealRoot(root) {
+  if (!realRootCache.has(root)) {
+    const pending = realpath(root).catch(error => { realRootCache.delete(root); throw error; });
+    realRootCache.set(root, pending);
+  }
+  return realRootCache.get(root);
+}
 async function tryFileWithinRoot(root, candidate) {
+  const key = root + '\\0' + candidate;
+  if (staticPathCache.has(key)) return staticPathCache.get(key);
   try {
-    const [rootReal, fileReal] = await Promise.all([realpath(root), realpath(candidate)]);
+    const rootReal = await getRealRoot(root);
+    const fileReal = await realpath(candidate);
     if (!isPathInsideRoot(rootReal, fileReal)) return null;
     const s = await stat(fileReal);
-    return s.isFile() ? fileReal : null;
+    if (!s.isFile()) return null;
+    if (staticPathCache.size >= 2000) staticPathCache.clear();
+    staticPathCache.set(key, fileReal);
+    return fileReal;
   } catch { return null; }
 }
 export function legacyLocalMediaRedirect(pathname) {
