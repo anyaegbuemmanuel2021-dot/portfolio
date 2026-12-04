@@ -126,7 +126,7 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
   const exchange = async (url, body, headers = {}) => {
     const response = await providerFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body), signal: AbortSignal.timeout(20000), redirect: 'error' });
     const data = await safeJson(response);
-    if (!response.ok || data.error || data.error_description) throw metaApiError(response, data, 'Provider token exchange failed');
+    if (!response.ok || data.error || data.error_description) throw new Error(data.error_description || data.error?.message || data.message || 'Provider token exchange failed (HTTP ' + response.status + ')');
     return data;
   };
   const profileFetch = async (url, token) => {
