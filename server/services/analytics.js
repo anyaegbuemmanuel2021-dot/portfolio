@@ -4,6 +4,14 @@ const now = () => new Date().toISOString(); const today = () => now().slice(0, 1
 const refHost = (r, self) => { try { const h = new URL(r).hostname.replace(/^www\./, '').toLowerCase(); return h === self.replace(/^www\./, '').toLowerCase() ? null : h; } catch { return null; } };
 const clean = (v, max = 120) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) || null : null;
 const validPath = p => typeof p === 'string' && /^\/[\w\-./%?=&]{0,300}$/.test(p);
+const parseAgent = ua => {
+  const value = String(ua || '');
+  const browser = /Edg\//.test(value) ? 'Edge' : /OPR\//.test(value) ? 'Opera' : /Firefox\//.test(value) ? 'Firefox' : /CriOS\//.test(value) ? 'Chrome (iOS)' : /Chrome\//.test(value) ? 'Chrome' : /Safari\//.test(value) && !/Chrome\//.test(value) ? 'Safari' : /MSIE|Trident/.test(value) ? 'Internet Explorer' : 'Other';
+  const os = /Windows NT/.test(value) ? 'Windows' : /iPhone|iPad|CPU OS/.test(value) ? 'iOS' : /Android/.test(value) ? 'Android' : /Mac OS X/.test(value) ? 'macOS' : /Linux/.test(value) ? 'Linux' : 'Other';
+  const device = /iPad|Tablet/.test(value) ? 'tablet' : /Mobile|iPhone|Android/.test(value) ? 'mobile' : 'desktop';
+  const model = (value.match(/;\s*([^;)]+)\s*Build\//i) || value.match(/\((iPhone[^;)]*|iPad[^;)]*|Pixel[^;)]*|SM-[A-Z0-9-]+|Samsung[^;)]*)/i) || [])[1] || null;
+  return { browser, os, device, model: clean(model, 100) };
+};
 export function analyticsService(db, { siteHost }) {
   const KEY = { project_views: 'slug', traffic_sources: 'source', article_views: 'article_id' };
   const bump = (table, a, b) => db.query(`INSERT INTO ${table} (${KEY[table]}, day, count) VALUES ($1,$2,1) ON CONFLICT (${KEY[table]}, day) DO UPDATE SET count = ${table}.count + 1`, [a, b]);
