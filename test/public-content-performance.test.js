@@ -4,7 +4,7 @@ import { publicRoutes } from '../server/routes/public.js';
 
 test('public homepage content loads independent database reads concurrently', async () => {
   const handlers = new Map();
-  const app = { get(path, handler) { handlers.set(path, handler); } };
+  const app = { get(path, handler) { handlers.set(path, handler); }, post() {} };
   let activeQueries = 0;
   let maxConcurrentQueries = 0;
   const db = {
