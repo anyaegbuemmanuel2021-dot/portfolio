@@ -13,13 +13,20 @@ export function analyticsService(db, { siteHost }) {
     utm_term: clean(a?.utm_term, 120)
   });
   const svc = {
-    async track({ path, referrer, type, slug, attribution: rawAttribution }, { ip, ua, dnt }) {
+    async track({ path, referrer, type, slug, attribution: rawAttribution, screen, language }, { ip, ua, dnt }) {
       if (dnt || /bot|crawl|spider|headless|preview/i.test(ua || '') || !validPath(path)) return;
       const day = today(), vh = hmac(`${day}|${ip}|${ua}`, 'visitor:' + day).slice(0, 20);
       const host = refHost(referrer || '', siteHost), a = attribution(rawAttribution || {});
       const source = a.utm_source || host || 'direct';
       await db.query('INSERT INTO page_views (id,path,visitor_hash,referrer_host,day,is_test,created_at,utm_source,utm_medium,utm_campaign,utm_content,utm_term) VALUES ($1,$2,$3,$4,$5,FALSE,$6,$7,$8,$9,$10,$11)',
         [randomUUID(), path, vh, host, day, now(), a.utm_source, a.utm_medium, a.utm_campaign, a.utm_content, a.utm_term]);
+      const agent = parseAgent(ua);
+      const resolution = /^\\d{2,5}x\\d{2,5}$/.test(String(screen || '')) ? String(screen) : null;
+      const locale = clean(language, 35);
+      await db.query('INSERT INTO visitor_details (id,ip_address,path,referrer_host,source,user_agent,device_type,device_model,operating_system,browser,screen_resolution,language,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
+        [randomUUID(), clean(ip, 64) || 'unknown', path, host, source, clean(ua, 500), agent.device, agent.model, agent.os, agent.browser, resolution, locale, now()]);
+      const expiry = new Date(Date.now() - 30 * 864e5).toISOString();
+      await db.query('DELETE FROM visitor_details WHERE created_at < $1', [expiry]);
       await bump('traffic_sources', source, day);
       if (type === 'project' && slug) await bump('project_views', String(slug).slice(0, 80), day);
     },
@@ -30,6 +37,11 @@ export function analyticsService(db, { siteHost }) {
       const day = today(), vh = hmac(`${day}|${ip}|${ua}`, 'visitor:' + day).slice(0, 20), a = attribution(rawAttribution || {});
       await db.query('INSERT INTO analytics_events (id,type,path,ref_id,day,created_at,visitor_hash,category,label,utm_source,utm_medium,utm_campaign) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
         [randomUUID(), event, path, clean(ref_id, 160), day, now(), vh, clean(category, 60), clean(label, 100), a.utm_source, a.utm_medium, a.utm_campaign]);
+    },
+    async listVisitors({ limit = 100 } = {}) {
+      const n = Math.max(1, Math.min(200, Number(limit) || 100));
+      return (await db.query('SELECT id, ip_address, path, referrer_host, source, user_agent, device_type, device_model, operating_system, browser, screen_resolution, language, created_at FROM visitor_details WHERE created_at >= $1 ORDER BY created_at DESC LIMIT $2',
+        [new Date(Date.now() - 30 * 864e5).toISOString(), n])).rows;
     },
     async summary({ from, to }) {
       const f = from || new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10), t = to || today(); const p = [f, t];
@@ -52,7 +64,7 @@ export function analyticsService(db, { siteHost }) {
         ads: { impressions: await cnt('SELECT COALESCE(SUM(count),0) AS c FROM ad_impressions WHERE day >= $1 AND day <= $2'), clicks: await cnt('SELECT COALESCE(SUM(count),0) AS c FROM ad_clicks WHERE day >= $1 AND day <= $2') },
       };
     },
-    async purge(days) { const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10); let n = 0; for (const t of ['page_views', 'analytics_events', 'conversion_events', 'project_views', 'article_views', 'traffic_sources', 'ad_impressions', 'ad_clicks']) n += (await db.query(`DELETE FROM ${t} WHERE day < $1`, [cut])).rowCount; await db.query('DELETE FROM application_logs WHERE created_at < $1', [new Date(Date.now() - 30 * 864e5).toISOString()]); return n; },
+    async purge(days) { const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10); let n = 0; for (const t of ['page_views', 'analytics_events', 'conversion_events', 'project_views', 'article_views', 'traffic_sources', 'ad_impressions', 'ad_clicks', 'visitor_details']) n += (await db.query(`DELETE FROM ${t} WHERE day < $1`, [cut])).rowCount; await db.query('DELETE FROM application_logs WHERE created_at < $1', [new Date(Date.now() - 30 * 864e5).toISOString()]); return n; },
   };
   return svc;
 }
