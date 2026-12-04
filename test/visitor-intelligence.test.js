@@ -36,7 +36,7 @@ test('visitor intelligence distinguishes Android tablets from phones', async () 
   });
   const detail = queries.find(q => q.sql.includes('INSERT INTO visitor_details'));
   assert.equal(detail.params[6], 'tablet');
-  assert.equal(detail.params[7], 'SM-X700 Build/UP1A.231005.007');
+  assert.equal(detail.params[7], 'SM-X700');
 });
 
 test('visitor intelligence marks an unrecognized user agent as unknown, not desktop', async () => {
