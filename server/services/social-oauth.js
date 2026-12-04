@@ -416,11 +416,14 @@ export function socialOAuthService(db, { security = oauthSecurity(db) } = {}) {
     const text = String(caption || '').trim().slice(0, provider === 'x' ? 280 : provider === 'tiktok' ? 4000 : 2200);
     if (provider === 'facebook') {
       const pageId = await get('facebook', 'account_id');
-      const body = new URLSearchParams({ message: text, access_token: token });
-      if (linkUrl) body.set('link', linkUrl);
-      const response = await providerFetch('https://graph.facebook.com/' + META_VERSION + '/' + pageId + '/feed', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: AbortSignal.timeout(30000) });
+      const isVideo = /\.mp4(?:$|\?)/i.test(String(mediaUrl || ''));
+      const body = new URLSearchParams({ [isVideo ? 'description' : 'message']: text, access_token: token });
+      if (isVideo) body.set('file_url', validMedia(mediaUrl));
+      else if (linkUrl) body.set('link', linkUrl);
+      const endpoint = isVideo ? 'videos' : 'feed';
+      const response = await providerFetch('https://graph.facebook.com/' + META_VERSION + '/' + pageId + '/' + endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: AbortSignal.timeout(30000) });
       const data = await safeJson(response); if (!response.ok || data.error) throw metaApiError(response, data, 'Facebook Page publishing failed');
-      return { id: data.id, url: 'https://www.facebook.com/' + data.id.replace('_','/posts/') };
+      return { id: data.id, url: 'https://www.facebook.com/' + data.id.replace('_','/posts/'), media_type: isVideo ? 'video' : 'link' };
     }
     if (provider === 'instagram') {
       const igId = await get('instagram', 'account_id');

@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { inflateRawSync } from 'node:zlib';
 const now = () => new Date().toISOString();
 const MAX_IMAGE_PIXELS = 40_000_000;
-const TYPES = { png: ['image/png', 'png'], jpeg: ['image/jpeg', 'jpg'], gif: ['image/gif', 'gif'], webp: ['image/webp', 'webp'], pdf: ['application/pdf', 'pdf'], docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'], wav: ['audio/wav', 'wav'] };
+const TYPES = { png: ['image/png', 'png'], jpeg: ['image/jpeg', 'jpg'], gif: ['image/gif', 'gif'], webp: ['image/webp', 'webp'], pdf: ['application/pdf', 'pdf'], docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'], wav: ['audio/wav', 'wav'], mp4: ['video/mp4', 'mp4'] };
 
 const MAX_DOCX_ENTRIES = 512;
 const MAX_DOCX_UNCOMPRESSED = 64 * 1024 * 1024;
@@ -238,6 +238,7 @@ export function validateApngAnimation(buf) {
 
 export function sniff(b, name = '') { // validate by actual content (magic bytes), never by the client's claim
   if (b.length > 12 && b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return validateApngAnimation(b) ? 'png' : null;
+  if (b.length >= 12 && b.subarray(4, 8).toString() === 'ftyp' && /^(isom|iso2|mp41|mp42|avc1|M4V )$/.test(b.subarray(8, 12).toString())) return 'mp4';
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg'; if (b.slice(0, 4).toString() === 'GIF8') return validateGifAnimation(b) ? 'gif' : null;
   if (b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') return validateWebpAnimation(b) ? 'webp' : null; if (b.slice(0, 5).toString() === '%PDF-') return 'pdf';
   if (b[0] === 0x50 && b[1] === 0x4b && /\.docx$/i.test(name)) return isDocxPackage(b) ? 'docx' : null;
@@ -307,7 +308,7 @@ export function mediaService(db, storage) {
     },
     async upload(buf, { filename = 'upload', folderId = null, alt = null, adminId }) {
       if (!buf.length) throw new HttpError(400, 'Empty file'); if (buf.length > config.maxUploadBytes) throw new HttpError(413, `File exceeds ${config.maxUploadBytes / 1048576} MB limit`);
-      const kind = sniff(buf, filename); if (!kind) throw new HttpError(415, 'Unsupported file type. Allowed: PNG, JPEG, GIF, WebP, PDF, DOCX, PCM WAV audio');
+      const kind = sniff(buf, filename); if (!kind) throw new HttpError(415, 'Unsupported file type. Allowed: PNG, JPEG, GIF, WebP, PDF, DOCX, PCM WAV audio and MP4 video');
       const safeName = String(filename).replace(/[^\w .-]+/g, '_').trim().slice(0, 120) || 'upload';
       let uploadedKeys = [];
       try {
