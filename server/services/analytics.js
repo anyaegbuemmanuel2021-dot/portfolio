@@ -9,7 +9,7 @@ const parseAgent = ua => {
   const browser = /Edg(?:A|iOS)?\//.test(value) ? 'Edge' : /OPR\//.test(value) ? 'Opera' : /FxiOS\//.test(value) || /Firefox\//.test(value) ? 'Firefox' : /CriOS\//.test(value) ? 'Chrome (iOS)' : /SamsungBrowser\//.test(value) ? 'Samsung Internet' : /Chrome\//.test(value) ? 'Chrome' : /Safari\//.test(value) && !/Chrome\//.test(value) ? 'Safari' : /MSIE|Trident/.test(value) ? 'Internet Explorer' : 'Other';
   const os = /Windows NT/.test(value) ? 'Windows' : /iPhone|iPad|iPod|CPU OS/.test(value) ? 'iOS' : /Android/.test(value) ? 'Android' : /Mac OS X|Macintosh/.test(value) ? 'macOS' : /Linux/.test(value) ? 'Linux' : 'Other';
   const device = /iPad|Tablet|Android(?!.*Mobile)/i.test(value) ? 'tablet' : /Mobile|iPhone|iPod|Android.*Mobile/i.test(value) ? 'mobile' : /Windows NT|Macintosh|X11|Linux x86_64/i.test(value) ? 'desktop' : 'unknown';
-  const model = (value.match(/;\s*([^;)]+)\s*Build\//i) || value.match(/\((iPhone[^;)]*|iPad[^;)]*|Pixel[^;)]*|SM-[A-Z0-9-]+|Samsung[^;)]*)/i) || [])[1] || null;
+  const model = (value.match(/;\s*(SM-[A-Z0-9-]+|Pixel[^;)\s]+|[A-Z0-9-]+)\s+Build\//i) || value.match(/\((iPhone[^;)]*|iPad[^;)]*|Pixel[^;)]*|SM-[A-Z0-9-]+|Samsung[^;)]*)/i) || [])[1] || null;
   return { browser, os, device, model: clean(model, 100) };
 };
 export function analyticsService(db, { siteHost }) {
