@@ -12,6 +12,26 @@ export function socialPublishFailureStatus(error) {
   return Number.isInteger(providerStatus) && providerStatus >= 400 && providerStatus < 500 ? providerStatus : 502;
 }
 
+export async function persistSocialPublishFailure({ db, social, auth, ctx, row, message, providerDetails = {} }) {
+  const operations = [
+    ['post status', () => db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, new Date().toISOString(), row.id])],
+    ['publish event', () => social.recordEvent(row.id, 'publish_failed', { status: 'draft' }, { platform: row.platform, error: message, ...providerDetails })],
+    ['audit event', () => auth.audit(ctx, 'publish_failed', 'social_post', row.id, { platform: row.platform, error: message, ...providerDetails })],
+  ];
+  const results = await Promise.allSettled(operations.map(([, run]) => run()));
+  results.forEach((result, index) => {
+    if (result.status === 'rejected') {
+      console.error('Social publish failure could not be persisted:', {
+        operation: operations[index][0],
+        post_id: row.id,
+        platform: row.platform,
+        error: String(result.reason?.message || result.reason || 'Unknown persistence error').slice(0, 300),
+      });
+    }
+  });
+  return results.every(result => result.status === 'fulfilled');
+}
+
 export function tiktokMediaDeliveryUrl(mediaUrl, postId, { siteUrl = config.siteUrl, cloudName = config.storage.cloudinary.cloudName } = {}) {
   let media;
   try { media = new URL(String(mediaUrl || '')); } catch { throw new HttpError(422, 'TikTok media must use a valid public HTTPS URL.'); }
@@ -196,9 +216,7 @@ export function socialIntegrationRoutes(app, { oauth, social, auth, db }) {
         ? ' [' + row.platform.toUpperCase() + (providerDetails.provider_code ? '; code ' + providerDetails.provider_code : '') + (providerDetails.provider_subcode ? '; subcode ' + providerDetails.provider_subcode : '') + (providerDetails.provider_trace_id ? '; trace ' + providerDetails.provider_trace_id : '') + (providerDetails.provider_log_id ? '; log ID ' + providerDetails.provider_log_id : '') + (providerDetails.provider_http_status ? '; HTTP ' + providerDetails.provider_http_status : '') + ']'
         : '';
       const message = (String(error.message || 'Social publishing failed') + diagnostic).slice(0, 1000);
-      await db.query("UPDATE social_posts SET status='draft',last_error=$1,updated_at=$2 WHERE id=$3", [message, new Date().toISOString(), row.id]);
-      await social.recordEvent(row.id, 'publish_failed', { status: 'draft' }, { platform: row.platform, error: message, ...providerDetails });
-      await auth.audit(ctx, 'publish_failed', 'social_post', row.id, { platform: row.platform, error: message, ...providerDetails });
+      await persistSocialPublishFailure({ db, social, auth, ctx, row, message, providerDetails });
       throw new HttpError(socialPublishFailureStatus(error), message);
     }
   });
