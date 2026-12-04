@@ -65,7 +65,7 @@
   }
   function pagePath() { var p = location.pathname || '/'; return p === '/' ? '/index.html' : p; }
   var slugMatch = location.pathname.match(/^\/articles\/([^/]+)\/?$/);
-  beacon({ path: pagePath(), referrer: document.referrer || '', type: slugMatch ? 'article' : 'page', slug: slugMatch ? decodeURIComponent(slugMatch[1]) : undefined });
+  beacon({ path: pagePath(), referrer: document.referrer || '', type: slugMatch ? 'article' : 'page', slug: slugMatch ? decodeURIComponent(slugMatch[1]) : undefined, screen: String(screen.width) + 'x' + String(screen.height), language: navigator.language || '' });
   document.addEventListener('click', function (e) {
     var target = e.target.closest && e.target.closest('a[href],button[data-analytics-event]');
     if (!target) return;
