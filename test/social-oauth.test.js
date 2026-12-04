@@ -674,3 +674,33 @@ test('X publish errors preserve HTTP status and provider error details', async (
     globalThis.fetch = oldFetch;
   }
 });
+
+test('X HTTP 402 publishing errors explain the developer-credit requirement', async () => {
+  const oldFetch = globalThis.fetch;
+  const db = memoryDb();
+  const security = oauthSecurity(db, { secret: 'portfolio-x-publish-diagnostics-test-secret-2026' });
+  db.rows.set('social_oauth_x_access_token_enc', security.encrypt('x-user-access-token'));
+  globalThis.fetch = async (input, init = {}) => {
+    assert.equal(String(input), 'https://api.x.com/2/tweets');
+    assert.equal(init.method, 'POST');
+    return {
+      ok: false,
+      status: 402,
+      json: async () => ({ title: 'Payment Required', detail: 'credits depleted', type: 'credits-depleted' }),
+    };
+  };
+  try {
+    const oauth = socialOAuthService(db, { security });
+    await assert.rejects(
+      () => oauth.publish('x', { caption: 'A test article post' }),
+      error => {
+        assert.equal(error.providerHttpStatus, 402);
+        assert.match(error.message, /credits/i);
+        assert.match(error.message, /X Developer Console/i);
+        return true;
+      },
+    );
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+});
