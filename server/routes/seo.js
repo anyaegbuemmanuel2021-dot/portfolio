@@ -1,7 +1,10 @@
 // Dynamic SEO metadata, entity landing pages, XML sitemap, robots.txt and RSS feed.
 import { config } from '../config.js';
 let _db;
-export const setSeoDb = d => { _db = d; };
+let siteBaseCache = { value: null, expiresAt: 0 };
+const SEO_CACHE_MS = 30e3;
+export const invalidateSeoCache = () => { siteBaseCache = { value: null, expiresAt: 0 }; };
+export const setSeoDb = d => { _db = d; invalidateSeoCache(); };
 
 const esc = value => String(value ?? '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 const cleanText = value => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -28,11 +31,14 @@ const validUrl = value => {
 };
 async function siteBase() {
   if (!_db) return config.siteUrl;
+  if (siteBaseCache.value && Date.now() < siteBaseCache.expiresAt) return siteBaseCache.value;
   const value = (await _db.query("SELECT value FROM site_settings WHERE key = 'canonical_base'")).rows[0]?.value;
   const u = validUrl(value || config.siteUrl);
   if (!u) return config.siteUrl;
   const parsed = new URL(u);
-  return (parsed.origin + parsed.pathname).replace(/\/+$/, '');
+  const base = (parsed.origin + parsed.pathname).replace(/\/+$/, '');
+  siteBaseCache = { value: base, expiresAt: Date.now() + SEO_CACHE_MS };
+  return base;
 }
 const canonicalPath = pathname => {
   let p = String(pathname || '/').split('?')[0].split('#')[0];
