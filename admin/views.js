@@ -381,6 +381,16 @@ export function analyticsView() {
         { label: 'When', render: x => fmtDate(x.created_at) }
       ]]
     ];
+    panels.push(['Visitor intelligence · last 30 days', visitors, [
+      { label: 'IP address', k: 'ip_address' },
+      { label: 'Device', render: x => [x.device_model, x.device_type].filter(Boolean).join(' · ') || 'Unknown' },
+      { label: 'Operating system', k: 'operating_system' },
+      { label: 'Browser', k: 'browser' },
+      { label: 'Screen', k: 'screen_resolution' },
+      { label: 'Source', k: 'source' },
+      { label: 'Page', k: 'path' },
+      { label: 'Visited', render: x => fmtDate(x.created_at) }
+    ]]);
     out.replaceChildren(
       h('div', { class: 'cards' },
         card(a.visitors, 'Unique visitors (daily privacy hash)'), card(a.page_views, 'Page views'),
