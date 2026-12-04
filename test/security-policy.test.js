@@ -182,3 +182,12 @@ test('shared-secret comparison is constant-time for equal-length inputs', async 
   assert.equal(safeEq('same-secret', 'other-value'), false);
   assert.equal(safeEq('short', 'longer-secret'), false);
 });
+
+
+test('routine public and authenticated admin API requests do not write a database rate-limit row each time', async () => {
+  const before = Number((await db.query("SELECT COUNT(*) AS c FROM request_rate_limits WHERE bucket_key LIKE 'g:%' OR bucket_key LIKE 'adm:%'")).rows[0].c);
+  assert.equal((await call('GET', '/api/health')).status, 200);
+  assert.equal((await call('GET', '/api/system/overview')).status, 200);
+  const after = Number((await db.query("SELECT COUNT(*) AS c FROM request_rate_limits WHERE bucket_key LIKE 'g:%' OR bucket_key LIKE 'adm:%'")).rows[0].c);
+  assert.equal(after, before, 'routine API traffic should use the single-instance in-memory limiter, not a network database write');
+});
