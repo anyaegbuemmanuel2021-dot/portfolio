@@ -279,4 +279,4 @@ function keepAdminSessionFresh() {
   });
 }
 async function start() { keepAdminSessionFresh(); await render(); }
-(async () => { try { const r = await api('GET', '/auth/me', undefined, { quiet: true }); session.csrf = r.data.csrf; session.admin = r.data.admin; } catch { /* not signed in */ } render(); })();
+(async () => { try { const r = await api('GET', '/auth/me', undefined, { quiet: true }); session.csrf = r.data.csrf; session.admin = r.data.admin; await start(); } catch { /* not signed in */ render(); } })();
