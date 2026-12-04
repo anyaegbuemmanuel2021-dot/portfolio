@@ -367,7 +367,8 @@ export function analyticsView() {
   const from = h('input', { type: 'date', 'aria-label': 'From' }), to = h('input', { type: 'date', 'aria-label': 'To' });
   async function load(f, t) {
     from.value = f; to.value = t;
-    const a = (await api('GET', `/analytics/summary?from=${f}&to=${t}`)).data;
+    const [summary, visitorResult] = await Promise.all([api('GET', `/analytics/summary?from=${f}&to=${t}`), api('GET', '/analytics/visitors?limit=100')]);
+    const a = summary.data, visitors = visitorResult.data || [];
     const card = (n, l) => h('div', { class: 'card' }, h('div', { class: 'n' }, n), h('div', { class: 'l' }, l));
     const panels = [
       ['Top pages', a.top_pages, [{ label: 'Page', k: 'path' }, { label: 'Views', k: 'views' }]],
@@ -381,6 +382,16 @@ export function analyticsView() {
         { label: 'When', render: x => fmtDate(x.created_at) }
       ]]
     ];
+    panels.push(['Visitor intelligence · last 30 days', visitors, [
+      { label: 'IP address', k: 'ip_address' },
+      { label: 'Device', render: x => [x.device_model, x.device_type].filter(Boolean).join(' · ') || 'Unknown' },
+      { label: 'Operating system', k: 'operating_system' },
+      { label: 'Browser', k: 'browser' },
+      { label: 'Screen', k: 'screen_resolution' },
+      { label: 'Source', k: 'source' },
+      { label: 'Page', k: 'path' },
+      { label: 'Visited', render: x => fmtDate(x.created_at) }
+    ]]);
     out.replaceChildren(
       h('div', { class: 'cards' },
         card(a.visitors, 'Unique visitors (daily privacy hash)'), card(a.page_views, 'Page views'),
@@ -393,7 +404,7 @@ export function analyticsView() {
       h('div', { class: 'grid2' }, panels.map(([title, rows, columns]) =>
         h('div', { class: 'panel' }, h('h2', {}, title), table(columns, rows || [], { empty: 'No data yet.' }))
       )),
-      h('p', { class: 'help' }, 'Tracks campaign tags, referring domains, page views, project and article interest, outbound links, downloads and contact clicks. Raw IP addresses and form contents are not stored. Do-Not-Track and Global Privacy Control are respected.')
+      h('p', { class: 'help' }, 'Visitor intelligence records full IP addresses, request user-agent details and limited browser-reported screen/language metadata for up to 30 days. Device hostnames and personal identities are not available. Approximate location is not currently geolocated. Do Not Track and Global Privacy Control are respected; bots are excluded. Aggregate analytics remain separate.')
     );
   }
   const preset = d => { const t = new Date(), f = new Date(Date.now() - (d - 1) * 864e5); load(iso(f), iso(t)).catch(e => toast(e.message, 'bad')); };

@@ -28,7 +28,7 @@
   }
   API.get('/api/content').then(function (r) { applyPageVisibility(r.data && r.data.settings || {}); }).catch(function () {});
 
-  // Privacy-conscious attribution and activity analytics. No raw IP, full URL query, form values or fingerprinting are stored.
+  // Privacy-conscious attribution and activity analytics. Detailed IP and device metadata are retained server-side for 30 days; form values and full URL query strings are not collected.
   function readAttribution() {
     var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
     var current = {}, params = new URLSearchParams(location.search), hasUtm = false;
@@ -65,7 +65,7 @@
   }
   function pagePath() { var p = location.pathname || '/'; return p === '/' ? '/index.html' : p; }
   var slugMatch = location.pathname.match(/^\/articles\/([^/]+)\/?$/);
-  beacon({ path: pagePath(), referrer: document.referrer || '', type: slugMatch ? 'article' : 'page', slug: slugMatch ? decodeURIComponent(slugMatch[1]) : undefined });
+  beacon({ path: pagePath(), referrer: document.referrer || '', type: slugMatch ? 'article' : 'page', slug: slugMatch ? decodeURIComponent(slugMatch[1]) : undefined, screen: String(screen.width) + 'x' + String(screen.height), language: navigator.language || '' });
   document.addEventListener('click', function (e) {
     var target = e.target.closest && e.target.closest('a[href],button[data-analytics-event]');
     if (!target) return;
