@@ -26,3 +26,26 @@ test('visitor intelligence does not store a detailed record when DNT is enabled'
   await service.track({ path: '/', screen: '390x844' }, { ip: '203.0.113.9', ua: 'Mozilla/5.0 Chrome/120', dnt: true });
   assert.equal(queries.some(sql => sql.includes('INSERT INTO visitor_details')), false);
 });
+
+test('visitor intelligence distinguishes Android tablets from phones', async () => {
+  const queries = [];
+  const db = { query: async (sql, params = []) => { queries.push({ sql, params }); return { rows: [], rowCount: 1 }; } };
+  const service = analyticsService(db, { siteHost: 'portfolio.example' });
+  await service.track({ path: '/tablet' }, {
+    ip: '203.0.113.10', ua: 'Mozilla/5.0 (Linux; Android 14; SM-X700 Build/UP1A.231005.007) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36', dnt: false
+  });
+  const detail = queries.find(q => q.sql.includes('INSERT INTO visitor_details'));
+  assert.equal(detail.params[6], 'tablet');
+  assert.equal(detail.params[7], 'SM-X700 Build/UP1A.231005.007');
+});
+
+test('visitor intelligence marks an unrecognized user agent as unknown, not desktop', async () => {
+  const queries = [];
+  const db = { query: async (sql, params = []) => { queries.push({ sql, params }); return { rows: [], rowCount: 1 }; } };
+  const service = analyticsService(db, { siteHost: 'portfolio.example' });
+  await service.track({ path: '/unknown' }, { ip: '203.0.113.11', ua: 'CustomClient/1.0', dnt: false });
+  const detail = queries.find(q => q.sql.includes('INSERT INTO visitor_details'));
+  assert.equal(detail.params[6], 'unknown');
+  assert.equal(detail.params[8], 'Other');
+  assert.equal(detail.params[9], 'Other');
+});
