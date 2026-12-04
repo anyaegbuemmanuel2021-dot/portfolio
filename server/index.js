@@ -71,7 +71,7 @@ export async function buildApp({ db, storage, mailer } = {}) {
       const trustedOrigins = new Set([new URL(config.siteUrl).origin, ...config.allowedOrigins]);
       if (!isAllowedRequestOrigin(ctx.req.headers, trustedOrigins)) throw new HttpError(403, 'Authenticated changes must come from the trusted portfolio origin.');
     }
-    if (!opts.auth) return; await rateLimit('adm:' + ctx.ipHash, 300, 60e3, db);
+    if (!opts.auth) return; await rateLimit('adm:' + ctx.ipHash, 300, 60e3);
     const r = await auth.resolve(ctx.cookies.sid); if (!r) throw new HttpError(401, 'Authentication required');
     if (m !== 'GET' && !safeEq(ctx.req.headers['x-csrf-token'] || '', r.csrf)) throw new HttpError(403, 'Invalid CSRF token');
     if (typeof opts.auth === 'string' && !r.admin.permissions.includes(opts.auth)) throw new HttpError(403, 'You do not have permission for this action');

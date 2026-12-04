@@ -51,15 +51,25 @@ export function isAllowedRequestOrigin(headers, trustedOrigins) {
 export const cookie = (name, val, { maxAge, path = '/' } = {}) => `${name}=${encodeURIComponent(val)}; Path=${path}; HttpOnly; SameSite=Strict${config.isProd ? '; Secure' : ''}${maxAge != null ? `; Max-Age=${maxAge}` : ''}`;
 
 let nextRateLimitCleanup = 0;
-const isolatedTestBuckets = new Map();
+const localRateLimitBuckets = new Map();
 export async function rateLimit(key, limit, windowMs, db) {
   const now = Date.now();
-  // Standalone framework tests may construct an app without a DB. Production
-  // buildApp always supplies the database and therefore never uses this path.
+  // Routine edge/admin limits run on the single Render instance and stay in
+  // memory to avoid a remote PostgreSQL round-trip for every API request.
+  // Sensitive route-specific limits continue to pass db and remain shared.
   if (!db) {
-    const recent = (isolatedTestBuckets.get(key) || []).filter(t => now - t < windowMs);
-    if (recent.length >= limit) { isolatedTestBuckets.set(key, recent); throw new HttpError(429, 'Too many requests. Please slow down and try again later.'); }
-    recent.push(now); isolatedTestBuckets.set(key, recent); return;
+    const recent = (localRateLimitBuckets.get(key) || []).filter(t => now - t < windowMs);
+    if (recent.length >= limit) { localRateLimitBuckets.set(key, recent); throw new HttpError(429, 'Too many requests. Please slow down and try again later.'); }
+    recent.push(now); localRateLimitBuckets.set(key, recent);
+    if (now >= nextRateLimitCleanup) {
+      nextRateLimitCleanup = now + 10 * 60e3;
+      for (const [bucket, hits] of localRateLimitBuckets) {
+        const active = hits.filter(t => now - t < 60 * 60e3);
+        if (active.length) localRateLimitBuckets.set(bucket, active);
+        else localRateLimitBuckets.delete(bucket);
+      }
+    }
+    return;
   }
   const windowStart = Math.floor(now / windowMs) * windowMs;
   // Atomic upsert makes the counter consistent across multiple app instances.
@@ -124,7 +134,7 @@ export function createApp({ log, db }) {
           const origin = req.headers.origin;
           if (origin && config.allowedOrigins.includes(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Access-Control-Allow-Credentials', 'true'); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token, X-Filename'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS'); }
           if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-          await rateLimit('g:' + ctx.ipHash, 300, 60e3, db);
+          await rateLimit('g:' + ctx.ipHash, 300, 60e3);
           if (url.pathname === '/api/auth/login') await rateLimit('edge-login:' + ctx.ipHash, 8, 10 * 60e3, db);
           if (url.pathname === '/api/contacts') await rateLimit('edge-contact:' + ctx.ipHash, 6, 60 * 60e3, db);
           if (url.pathname === '/api/email/subscribe') await rateLimit('edge-subscribe:' + ctx.ipHash, 4, 60 * 60e3, db);
@@ -161,12 +171,30 @@ export function createApp({ log, db }) {
   return app;
 }
 
+// Static files are part of the immutable deployed image. Resolve and
+// validate each successful path once per process instead of repeating multiple
+// realpath/stat syscalls on every page and asset request.
+const staticPathCache = new Map();
+const realRootCache = new Map();
+async function getRealRoot(root) {
+  if (!realRootCache.has(root)) {
+    const pending = realpath(root).catch(error => { realRootCache.delete(root); throw error; });
+    realRootCache.set(root, pending);
+  }
+  return realRootCache.get(root);
+}
 async function tryFileWithinRoot(root, candidate) {
+  const key = root + '\\0' + candidate;
+  if (staticPathCache.has(key)) return staticPathCache.get(key);
   try {
-    const [rootReal, fileReal] = await Promise.all([realpath(root), realpath(candidate)]);
+    const rootReal = await getRealRoot(root);
+    const fileReal = await realpath(candidate);
     if (!isPathInsideRoot(rootReal, fileReal)) return null;
     const s = await stat(fileReal);
-    return s.isFile() ? fileReal : null;
+    if (!s.isFile()) return null;
+    if (staticPathCache.size >= 2000) staticPathCache.clear();
+    staticPathCache.set(key, fileReal);
+    return fileReal;
   } catch { return null; }
 }
 export function legacyLocalMediaRedirect(pathname) {
@@ -243,7 +271,9 @@ async function serveStatic(ctx) {
       ? 'public, max-age=86400, stale-while-revalidate=604800'
       : codeAsset
         ? 'public, max-age=3600, stale-while-revalidate=86400'
-        : 'no-cache';
+        : ext === '.html'
+          ? 'public, max-age=30, stale-while-revalidate=120'
+          : 'no-cache';
   res.writeHead(200, { 'Content-Type': mimeFor(found), 'Content-Length': data.length, 'Cache-Control': isAdmin ? 'no-cache' : publicCache });
   res.end(req.method === 'HEAD' ? undefined : data);
 }

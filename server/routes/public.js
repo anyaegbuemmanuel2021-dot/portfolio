@@ -6,6 +6,7 @@ import { rateLimit } from '../lib/http.js';
 import { openOutboundLink } from '../lib/security.js';
 import { tableRepo, kv, fixRow } from '../repositories/base.js';
 import { rssAggregator } from '../services/rss.js';
+import { invalidateSeoCache } from './seo.js';
 const PUBLIC_SETTINGS = ['site_title', 'site_tagline', 'project_count', 'contact_email', 'whatsapp_number', 'footer_text', 'seo_default_title', 'seo_default_description', 'canonical_base', 'adsense_enabled', 'adsense_client', 'contact_phone', 'contact_location', 'education', 'portfolio_url', 'about_story_1', 'about_story_2', 'about_story_3', 'about_story_4', 'certifications_json', 'pricing_json', 'process_json', 'contact_intro', 'service_cta_title', 'service_cta_body', 'footer_tagline', 'page_home_visible', 'page_about_visible', 'page_projects_visible', 'page_services_visible', 'page_articles_visible', 'page_contact_visible'];
 export function publicRoutes(app, { db, leads, articles, analytics, ads, email, aiOn }) {
   const settings = kv(db, 'site_settings'); const externalFeeds = rssAggregator(); let cache = { t: 0, v: null };
@@ -41,7 +42,7 @@ export function publicRoutes(app, { db, leads, articles, analytics, ads, email, 
     } };
     return cache.v;
   }
-  app.invalidate = () => { cache.t = 0; };
+  app.invalidate = () => { cache.t = 0; invalidateSeoCache(); };
   app.get('/api/links/:token', async ctx => {
     await rateLimit('outbound-link:' + ctx.ipHash, 30, 60e3, db);
     const destination = openOutboundLink(ctx.params.token);
