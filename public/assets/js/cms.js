@@ -329,6 +329,19 @@
       }
     });
 
+    // Biography is the canonical source for the homepage About Me and the About page story.
+    // Apply it after homepage_sections and page_content so older section records cannot overwrite it.
+    if (bio.body) {
+      var biographyText = safeCopy(bio.body);
+      text($('.hero__desc'), biographyText);
+      text($('.about-preview__text'), biographyText);
+      var biographyStory = $('.about-content');
+      if (biographyStory) {
+        var biographyParagraph = $('p', biographyStory);
+        if (biographyParagraph) biographyParagraph.textContent = biographyText;
+      }
+    }
+
   }
   async function init() {
     // Render Free may briefly restart or wake while a visitor is opening the site.
