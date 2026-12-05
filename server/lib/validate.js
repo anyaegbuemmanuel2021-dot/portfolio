@@ -2,7 +2,7 @@
 export class HttpError extends Error { constructor(status, message, details) { super(message); this.status = status; this.details = details; } }
 export const slugify = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90) || 'item';
 export const isEmail = s => typeof s === 'string' && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
-export const safeUrl = (s, { relative = true } = {}) => { if (!s) return true; try { if (relative) { if (/^\\/(?!\\/)/.test(s)) return true; if (!/^[a-z][a-z0-9+.-]*:/i.test(s) && !s.startsWith('//') && !s.includes('\\\\') && !/[\\u0000-\\u001f]/.test(s)) { const base = new URL('https://portfolio.invalid/'); return new URL(s, base).origin === base.origin; } } const u = new URL(s); return ['http:', 'https:', 'mailto:', 'tel:'].includes(u.protocol); } catch { return false; } };
+export const safeUrl = (s, { relative = true } = {}) => { if (!s) return true; try { if (relative) { if (/^\/(?!\/)/.test(s)) return true; if (!/^[a-z][a-z0-9+.-]*:/i.test(s) && !s.startsWith('//') && !s.includes('\\') && !/[\u0000-\u001f]/.test(s)) { const base = new URL('https://portfolio.invalid/'); return new URL(s, base).origin === base.origin; } } const u = new URL(s); return ['http:', 'https:', 'mailto:', 'tel:'].includes(u.protocol); } catch { return false; } };
 export function validate(schema, input, { partial = false } = {}) {
   const out = {}, errors = {}; input = input && typeof input === 'object' ? input : {};
   for (const [k, r] of Object.entries(schema)) {
