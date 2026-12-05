@@ -263,6 +263,24 @@ export function imageSize(b, kind) {
   } catch { /* fall through */ } return {};
 }
 let sharpP; const getSharp = () => (sharpP ||= import('sharp').then(m => m.default).catch(() => null)); // optional dependency
+
+// Resolve image dimensions with the optional decoder when the lightweight
+// header parser does not understand a valid image variant (notably some JPEGs).
+export async function resolveImageDimensions(buf, kind, sharpLoader = getSharp) {
+  let size = imageSize(buf, kind);
+  if (!Number.isSafeInteger(size.width) || !Number.isSafeInteger(size.height) || size.width < 1 || size.height < 1) {
+    const sharp = await sharpLoader();
+    if (sharp) {
+      try {
+        const metadata = await sharp(buf, { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS }).metadata();
+        size = { width: metadata.width, height: metadata.height };
+      } catch {
+        // Keep the original validation error below; never trust client metadata.
+      }
+    }
+  }
+  return validateImageDimensions(size);
+}
 export function mediaService(db, storage) {
   const svc = {
     // Migrate existing references to stable same-origin URLs without moving or deleting stored objects.
@@ -316,8 +334,10 @@ export function mediaService(db, storage) {
           const duplicate = (await tx.query('SELECT id FROM media_files WHERE lower(trim(original_name)) = lower(trim($1)) LIMIT 1', [safeName])).rows[0];
           if (duplicate) throw new HttpError(409, 'Name already exists', { field: 'filename' });
           let [mime, ext] = TYPES[kind]; let data = buf, size = imageSize(buf, kind); const variants = []; const id = randomUUID(); const d = new Date(); const base = `uploads/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${id}`;
-          if (['png', 'jpeg', 'gif', 'webp'].includes(kind)) size = validateImageDimensions(size);
           const sharp = ['png', 'jpeg', 'webp'].includes(kind) ? await getSharp() : null;
+          if (['png', 'jpeg', 'gif', 'webp'].includes(kind)) {
+            size = await resolveImageDimensions(buf, kind, async () => sharp);
+          }
           if (sharp) {
             // Image optimization is optional: a decoder/encoder issue must not
             // prevent a valid original image from being saved. Keep the source
