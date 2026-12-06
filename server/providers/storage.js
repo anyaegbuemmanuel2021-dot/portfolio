@@ -138,22 +138,9 @@ export function cloudinaryStorageProvider(options = config.storage.cloudinary) {
       return result;
     },
     async get(key) {
-      const directUrl = urlFor(key);
-      const requestOptions = { signal: AbortSignal.timeout(20000), redirect: 'error' };
-      // Assets uploaded through Cloudinary's standard upload endpoint are
-      // publicly deliverable at their canonical URL. Prefer that URL because
-      // applying a signed-delivery token to an already-public raw asset can
-      // be rejected by Cloudinary with HTTP 401.
-      let response = await fetch(directUrl, requestOptions);
-      if (response.ok) return Buffer.from(await response.arrayBuffer());
-
-      // Keep signed delivery as a fallback for accounts using restricted
-      // delivery access modes.
-      if (response.status === 401 || response.status === 403) {
-        response = await fetch(cloudinarySignedDeliveryUrl({ cloudName, apiSecret, key }), requestOptions);
-        if (response.ok) return Buffer.from(await response.arrayBuffer());
-      }
-      throw new Error(`Cloudinary media retrieval failed (${response.status})`);
+      const response = await fetch(cloudinarySignedDeliveryUrl({ cloudName, apiSecret, key }), { signal: AbortSignal.timeout(20000), redirect: 'error' });
+      if (!response.ok) throw new Error(`Cloudinary media retrieval failed (${response.status})`);
+      return Buffer.from(await response.arrayBuffer());
     },
     async remove(key) {
       const type = resourceType(key), timestamp = Math.floor(Date.now() / 1000), id = publicId(key);
