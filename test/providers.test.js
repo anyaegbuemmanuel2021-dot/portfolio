@@ -71,12 +71,8 @@ test('Brevo provider submits authenticated transactional email and returns provi
 });
 
 
-test('Cloudinary raw media retrieval uses a server-generated signed delivery URL', async () => {
+test('Cloudinary raw media retrieval prefers the canonical public URL', async () => {
   const key = 'uploads/2026/12/c0678cb9-6856-45e3-ae6b-9a7dae397e67.pdf';
-  assert.equal(
-    cloudinarySignedDeliveryUrl({ cloudName: 'test-cloud', apiSecret: 'test-cloudinary-secret', key }),
-    'https://res.cloudinary.com/test-cloud/raw/upload/s--Vsxs2xR0--/uploads/2026/12/c0678cb9-6856-45e3-ae6b-9a7dae397e67.pdf'
-  );
   const originalFetch = globalThis.fetch;
   let requestedUrl;
   globalThis.fetch = async url => {
@@ -87,8 +83,28 @@ test('Cloudinary raw media retrieval uses a server-generated signed delivery URL
     const store = cloudinaryStorageProvider();
     const body = await store.get(key);
     assert.equal(body.toString(), '%PDF-test');
-    assert.match(requestedUrl, /\/raw\/upload\/s--[A-Za-z0-9_-]{8}--\//);
-    assert.ok(!requestedUrl.includes('test-cloudinary-secret'));
+    assert.equal(requestedUrl, 'https://res.cloudinary.com/test-cloud/raw/upload/uploads/2026/12/c0678cb9-6856-45e3-ae6b-9a7dae397e67.pdf');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Cloudinary raw media retrieval falls back to signed delivery for restricted assets', async () => {
+  const key = 'uploads/2026/12/private-cv.pdf';
+  const originalFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async url => {
+    urls.push(String(url));
+    return urls.length === 1
+      ? new Response('unauthorized', { status: 401 })
+      : new Response(Buffer.from('%PDF-private'), { status: 200 });
+  };
+  try {
+    const store = cloudinaryStorageProvider();
+    const body = await store.get(key);
+    assert.equal(body.toString(), '%PDF-private');
+    assert.equal(urls.length, 2);
+    assert.match(urls[1], /\\/raw\\/upload\\/s--[A-Za-z0-9_-]{8}--\\//);
   } finally {
     globalThis.fetch = originalFetch;
   }
