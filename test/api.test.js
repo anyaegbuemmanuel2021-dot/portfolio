@@ -694,6 +694,6 @@ test('uploading a PDF automatically activates it as the public frontend CV', asy
   assert.equal(biography.cv_url, '/api/media/file?key=' + encodeURIComponent(uploaded.j.data.storage_key));
   const served = await api('GET', biography.cv_url, null, { auth: false });
   assert.equal(served.s, 200);
-  assert.match(served.r.headers.get('content-type') || '', /application\\/pdf/);
+  assert.equal(served.r.headers.get('content-type'), 'application/pdf');
   assert.equal(await served.r.text(), pdf.toString());
 });
