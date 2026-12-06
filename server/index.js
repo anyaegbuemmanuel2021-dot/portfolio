@@ -7,7 +7,7 @@ import { log, attachDb } from './lib/logger.js';
 import { createApp, rateLimit, mimeFor, isAllowedRequestOrigin } from './lib/http.js';
 import { HttpError } from './lib/validate.js';
 import { safeEq, isPublicMediaType } from './lib/security.js';
-import { createStorage, localStorageProvider } from './providers/storage.js';
+import { createStorage, localStorageProvider, cloudinaryStorageProvider } from './providers/storage.js';
 import { createMailer } from './providers/mail.js';
 import { authService } from './services/auth.js';
 import { leadService } from './services/leads.js';
@@ -27,10 +27,10 @@ import { linkedinRoutes } from './routes/linkedin.js';
 import { socialIntegrationRoutes } from './routes/social-integrations.js';
 import { setSeoDb } from './routes/seo.js';
 
-export async function buildApp({ db, storage, mailer } = {}) {
+export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: injectedLegacyCloudinaryStorage } = {}) {
   assertConfig(); db ||= await connect(); storage ||= createStorage(); mailer ||= createMailer(); attachDb(db); setSeoDb(db);
   if (process.env.AUTO_MIGRATE !== 'false') await migrate(db, m => log.info('migration ' + m)); await seed(db);
-  const auth = authService(db, mailer); const media = mediaService(db, storage); await media.repairPublicUrls(); const legacyLocalStorage = localStorageProvider(); const ads = adService(db);
+  const auth = authService(db, mailer); const media = mediaService(db, storage); await media.repairPublicUrls(); const legacyLocalStorage = localStorageProvider(); const legacyCloudinaryStorage = injectedLegacyCloudinaryStorage || (config.storage.cloudinary.cloudName && config.storage.cloudinary.apiSecret ? cloudinaryStorageProvider() : null); const ads = adService(db);
   const analytics = analyticsService(db, { siteHost: new URL(config.siteUrl).hostname }); await analytics.purgeVisitorDetails(); const email = emailService(db, mailer); const leads = leadService(db, { mailer }); const linkedin = linkedinService(db); const oauth = socialOAuthService(db); const social = socialService(db, { linkedin, oauth }); const articles = articleService(db, { syncUsage: media.syncUsage, onPublished: articleId => social.publishArticle(articleId) });
   const app = createApp({ log, db });
   // Public, same-origin media delivery. Object-storage credentials remain server-side.
@@ -39,23 +39,37 @@ export async function buildApp({ db, storage, mailer } = {}) {
     if (!/^[a-zA-Z0-9/_.-]{1,500}$/.test(key) || key.includes('..')) throw new HttpError(400, 'Invalid media key');
     // Only deliver objects registered in the media library. A syntactically
     // valid key alone must never become an object-storage read capability.
+    const biographyCvUrl = (await db.query('SELECT cv_url FROM biography LIMIT 1')).rows[0]?.cv_url;
     const record = (await db.query('SELECT storage_provider, mime_type FROM media_files WHERE storage_key = $1 LIMIT 1', [key])).rows[0];
-    if (!record) throw new HttpError(404, 'Media not found');
-    const publicMedia = isPublicMediaType(record.mime_type);
-    const activeCv = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(record.mime_type)
-      && await isActivePublicCv({ key, cvUrl: (await db.query('SELECT cv_url FROM biography LIMIT 1')).rows[0]?.cv_url, siteUrl: config.siteUrl, cloudName: config.storage.cloudinary.cloudName });
+    // Older portfolios may have a CV URL saved directly from Cloudinary without
+    // a corresponding media_files row. Permit only the exact active CV object,
+    // never arbitrary Cloudinary keys, and stream it through the configured
+    // server-side Cloudinary credentials.
+    const legacyCloudinaryCv = !record && Boolean(legacyCloudinaryStorage)
+      && isActivePublicCv({ key, cvUrl: biographyCvUrl, siteUrl: config.siteUrl, cloudName: config.storage.cloudinary.cloudName })
+      && /^https:\/\/res\.cloudinary\.com\//i.test(String(biographyCvUrl || ''));
+    if (!record && !legacyCloudinaryCv) throw new HttpError(404, 'Media not found');
+    const mimeType = record?.mime_type || (/\.docx$/i.test(key) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf');
+    const publicMedia = isPublicMediaType(mimeType);
+    const activeCv = legacyCloudinaryCv || (['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(mimeType)
+      && await isActivePublicCv({ key, cvUrl: biographyCvUrl, siteUrl: config.siteUrl, cloudName: config.storage.cloudinary.cloudName }));
     if (!publicMedia && !activeCv) {
       const access = await auth.resolve(ctx.cookies.sid);
       if (!access?.admin.permissions.includes('media')) throw new HttpError(404, 'Media not found');
     }
     const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'audio/wav']);
-    if (!allowedTypes.has(record.mime_type)) throw new HttpError(404, 'Media not found');
+    if (!allowedTypes.has(mimeType)) throw new HttpError(404, 'Media not found');
     let body;
     try {
-      if (record.storage_provider === storage.name) body = await storage.get(key);
+      if (legacyCloudinaryCv) body = await legacyCloudinaryStorage.get(key);
+      else if (record.storage_provider === storage.name) body = await storage.get(key);
       else if (record.storage_provider === 'local') body = await legacyLocalStorage.get(key);
+      else if (record.storage_provider === 'cloudinary' && legacyCloudinaryStorage) body = await legacyCloudinaryStorage.get(key);
       else throw new Error('Unsupported legacy storage provider');
-    } catch { throw new HttpError(404, 'Media not found'); }
+    } catch (error) {
+      log.error('media_delivery_failed', { provider: record?.storage_provider || 'cloudinary-legacy', reason: String(error?.message || error).slice(0, 240) });
+      throw new HttpError(502, 'Media storage could not deliver this file');
+    }
     return { __raw: true, status: 200, headers: { 'Content-Type': record.mime_type, 'Content-Length': body.length, 'Content-Disposition': 'inline', 'Cache-Control': publicMedia || activeCv ? 'public, max-age=300' : 'private, no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' }, body };
   });
   app.middleware = async (ctx, opts) => {
