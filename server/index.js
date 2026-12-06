@@ -43,8 +43,8 @@ export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: i
     const record = (await db.query('SELECT storage_provider, mime_type FROM media_files WHERE storage_key = $1 LIMIT 1', [key])).rows[0];
     // Older portfolios may have a CV URL saved directly from Cloudinary without
     // a corresponding media_files row. Permit only the exact active CV object,
-    // never arbitrary Cloudinary keys, and stream it through the configured
-    // server-side Cloudinary credentials.
+    // never arbitrary Cloudinary keys. Its delivery URL is issued below only
+    // after this exact active-CV check succeeds.
     const legacyCloudinaryCv = !record && Boolean(legacyCloudinaryStorage)
       && isActivePublicCv({ key, cvUrl: biographyCvUrl, siteUrl: config.siteUrl, cloudName: config.storage.cloudinary.cloudName })
       && /^https:\/\/res\.cloudinary\.com\//i.test(String(biographyCvUrl || ''))
@@ -77,8 +77,7 @@ export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: i
     }
     let body;
     try {
-      if (legacyCloudinaryCv) body = await legacyCloudinaryStorage.get(key);
-      else if (record.storage_provider === storage.name) body = await storage.get(key);
+      if (record.storage_provider === storage.name) body = await storage.get(key);
       else if (record.storage_provider === 'local') body = await legacyLocalStorage.get(key);
       else if (record.storage_provider === 'cloudinary' && legacyCloudinaryStorage) body = await legacyCloudinaryStorage.get(key);
       else throw new Error('Unsupported legacy storage provider');
