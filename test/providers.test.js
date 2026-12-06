@@ -7,11 +7,14 @@ process.env.DBRIJ_BUCKET = 'portfolio-media';
 process.env.DBRIJ_KEY_ID = 'dbsk-test-access';
 process.env.DBRIJ_KEY_SECRET = 'dbss-test-secret';
 process.env.DBRIJ_MEDIA_PUBLIC_BASE = 'https://files.dbrij.com/test-media-bucket-id';
+process.env.CLOUDINARY_CLOUD_NAME = 'test-cloud';
+process.env.CLOUDINARY_API_KEY = 'test-cloudinary-key';
+process.env.CLOUDINARY_API_SECRET = 'test-cloudinary-secret';
 process.env.EMAIL_PROVIDER = 'brevo';
 process.env.BREVO_API_KEY = 'test-brevo-key';
 process.env.EMAIL_FROM = 'owner@example.test';
 
-const { dbrijStorageProvider } = await import('../server/providers/storage.js');
+const { dbrijStorageProvider, cloudinaryStorageProvider, cloudinarySignedDeliveryUrl } = await import('../server/providers/storage.js');
 const { createMailer } = await import('../server/providers/mail.js');
 
 test('Dbrij provider signs path-style S3 requests and supports put/get/delete', async () => {
@@ -65,4 +68,33 @@ test('Brevo provider submits authenticated transactional email and returns provi
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('Cloudinary raw media retrieval uses a server-generated signed delivery URL', async () => {
+  const key = 'uploads/2026/12/c0678cb9-6856-45e3-ae6b-9a7dae397e67.pdf';
+  assert.equal(
+    cloudinarySignedDeliveryUrl({ cloudName: 'test-cloud', apiSecret: 'test-cloudinary-secret', key }),
+    'https://res.cloudinary.com/test-cloud/raw/upload/s--Vsxs2xR0--/uploads/2026/12/c0678cb9-6856-45e3-ae6b-9a7dae397e67.pdf'
+  );
+  const originalFetch = globalThis.fetch;
+  let requestedUrl;
+  globalThis.fetch = async url => {
+    requestedUrl = String(url);
+    return new Response(Buffer.from('%PDF-test'), { status: 200 });
+  };
+  try {
+    const store = cloudinaryStorageProvider();
+    const body = await store.get(key);
+    assert.equal(body.toString(), '%PDF-test');
+    assert.match(requestedUrl, /\/raw\/upload\/s--[A-Za-z0-9_-]{8}--\//);
+    assert.ok(!requestedUrl.includes('test-cloudinary-secret'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Cloudinary delivery signing rejects missing credentials and unsafe keys', () => {
+  assert.throws(() => cloudinarySignedDeliveryUrl({ cloudName: 'test-cloud', apiSecret: '', key: 'uploads/cv.pdf' }), /requires a cloud name and API secret/);
+  assert.throws(() => cloudinarySignedDeliveryUrl({ cloudName: 'test-cloud', apiSecret: 'secret', key: '../private.pdf' }), /Unsafe storage key/);
 });

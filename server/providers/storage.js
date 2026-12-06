@@ -102,6 +102,14 @@ export function dbrijStorageProvider(options = config.storage.dbrij) {
 
 
 
+/** Build a signed Cloudinary raw delivery URL without exposing the API secret. */
+export function cloudinarySignedDeliveryUrl({ cloudName, apiSecret, key }) {
+  const id = safeKey(key);
+  if (!cloudName || !/^[a-z0-9-]+$/i.test(cloudName) || !apiSecret) throw new Error('Cloudinary signing requires a cloud name and API secret');
+  const signature = createHash('sha1').update(id + apiSecret).digest('base64url').slice(0, 8);
+  return `https://res.cloudinary.com/${cloudName}/raw/upload/s--${signature}--/${id}`;
+}
+
 /** Cloudinary permanent media storage. Uploads are signed server-side; secrets never reach browsers. */
 export function cloudinaryStorageProvider(options = config.storage.cloudinary) {
   const { cloudName, apiKey, apiSecret } = options || {};
@@ -130,7 +138,7 @@ export function cloudinaryStorageProvider(options = config.storage.cloudinary) {
       return result;
     },
     async get(key) {
-      const response = await fetch(urlFor(key), { signal: AbortSignal.timeout(20000), redirect: 'error' });
+      const response = await fetch(cloudinarySignedDeliveryUrl({ cloudName, apiSecret, key }), { signal: AbortSignal.timeout(20000), redirect: 'error' });
       if (!response.ok) throw new Error(`Cloudinary media retrieval failed (${response.status})`);
       return Buffer.from(await response.arrayBuffer());
     },

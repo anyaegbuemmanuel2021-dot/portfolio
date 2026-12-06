@@ -288,7 +288,7 @@ export function mediaService(db, storage) {
       // Older local uploads used /media/<key>. After switching to object
       // storage that static route is no longer mounted. Repair legacy
       // references to the stable same-origin media endpoint.
-      const rows = (await db.query('SELECT id, url, storage_key, storage_provider, variants FROM media_files WHERE storage_key IS NOT NULL AND storage_provider IN ($1, $2)', [storage.name, 'local'])).rows;
+      const rows = (await db.query('SELECT id, url, storage_key, storage_provider, mime_type, variants FROM media_files WHERE storage_key IS NOT NULL AND storage_provider IN ($1, $2)', [storage.name, 'local'])).rows;
       const localUrl = key => '/api/media/file?key=' + encodeURIComponent(key);
       const repairLegacyUrl = value => {
         if (typeof value !== 'string' || !value) return value;
@@ -306,7 +306,10 @@ export function mediaService(db, storage) {
         try { variants = Array.isArray(row.variants) ? row.variants : JSON.parse(row.variants || '[]'); } catch { variants = []; }
         const nextVariants = variants.map(v => ({ ...v, url: repairLegacyUrl(v.url) }));
         const variantsChanged = JSON.stringify(nextVariants) !== JSON.stringify(variants);
-        if (row.url === nextUrl && !variantsChanged) continue;
+        const isDocument = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(row.mime_type);
+        const cvNeedsProxy = row.storage_provider === 'cloudinary' && isDocument
+          && (await db.query('SELECT id FROM biography WHERE cv_url = $1 LIMIT 1', [row.url])).rows.length > 0;
+        if (row.url === nextUrl && !variantsChanged && !cvNeedsProxy) continue;
         await db.tx(async tx => {
           if (row.url !== nextUrl) {
             await tx.query('UPDATE media_files SET url = $1 WHERE id = $2', [nextUrl, row.id]);
@@ -317,6 +320,9 @@ export function mediaService(db, storage) {
             await tx.query('UPDATE biography SET photo_url = $1 WHERE photo_url = $2', [nextUrl, row.url]);
             await tx.query('UPDATE project_images SET url = $1 WHERE url = $2', [nextUrl, row.url]);
           }
+          // Keep the active CV on the portfolio origin. The media route streams it
+          // from Cloudinary using a server-generated signed delivery URL.
+          if (cvNeedsProxy) await tx.query('UPDATE biography SET cv_url = $1 WHERE cv_url = $2', [localUrl(row.storage_key), row.url]);
           if (variantsChanged) await tx.query('UPDATE media_files SET variants = $1 WHERE id = $2', [JSON.stringify(nextVariants), row.id]);
         });
         repaired++;
