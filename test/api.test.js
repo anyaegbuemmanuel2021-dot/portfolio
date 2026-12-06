@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 process.env.DATABASE_URL = 'sqlite::memory:'; process.env.AUTH_SECRET = 'test-secret-test-secret-test-secret-123'; process.env.LOCAL_MEDIA_DIR = './data/test-media'; process.env.SITE_URL = 'http://localhost'; process.env.TRUST_PROXY = 'false'; process.env.CLOUDINARY_CLOUD_NAME = 'dwgprfdoa';
 const { buildApp } = await import('../server/index.js'); const { authService } = await import('../server/services/auth.js'); const sec = await import('../server/lib/security.js'); const { connect } = await import('../server/db.js'); const { exportAll, importAll } = await import('../server/services/backup.js'); const { renderMarkdown } = await import('../server/lib/markdown.js');
 const { deflateSync } = await import('node:zlib');
-const { app, db, deps } = await buildApp({ legacyCloudinaryStorage: { get: async key => { if (key !== 'uploads/2026/12/legacy-cv.pdf') throw new Error('unexpected legacy key'); return Buffer.from('%PDF-legacy-cv'); } } }); const server = app.server().listen(0); const base = `http://127.0.0.1:${server.address().port}`;
+const { app, db, deps } = await buildApp({ legacyCloudinaryStorage: { publicUrl: key => 'https://res.cloudinary.com/dwgprfdoa/raw/upload/' + key } }); const server = app.server().listen(0); const base = `http://127.0.0.1:${server.address().port}`;
 await authService(db, { real: false }).bootstrap({ email: 'owner@example.com', password: 'Str0ng-Password-1', name: 'Owner' });
 let cookie = '', csrf = '';
 const api = async (method, path, body, { raw, headers = {}, auth = true } = {}) => { const h = { ...headers }; if (auth && cookie) h.cookie = cookie; if (auth && csrf && method !== 'GET') h['x-csrf-token'] = csrf; if (body && !raw) h['content-type'] = 'application/json'; const r = await fetch(base + path, { method, headers: h, body: raw ? body : body ? JSON.stringify(body) : undefined, redirect: 'manual' }); const ct = r.headers.get('content-type') || ''; const j = ct.includes('json') ? await r.json() : await r.text(); return { s: r.status, j, r }; };
@@ -682,14 +682,14 @@ test('page content records are managed by admins and exposed only when published
 });
 
 
-test('serves an active legacy Cloudinary CV even when it has no media library row', async () => {
+test('redirects only the active legacy Cloudinary CV when it has no media library row', async () => {
   const key = 'uploads/2026/12/legacy-cv.pdf';
   const url = 'https://res.cloudinary.com/dwgprfdoa/raw/upload/' + key;
   await db.query('UPDATE biography SET cv_url = $1', [url]);
   const served = await api('GET', '/api/media/file?key=' + encodeURIComponent(key), null, { auth: false });
-  assert.equal(served.s, 200);
-  assert.equal(served.r.headers.get('content-type'), 'application/pdf');
-  assert.equal(served.j, '%PDF-legacy-cv');
+  assert.equal(served.s, 302);
+  assert.equal(served.r.headers.get('location'), url);
+  assert.equal(served.j, '');
 });
 
 test('uploading a PDF automatically activates it as the public frontend CV', async () => {
