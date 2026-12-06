@@ -67,7 +67,10 @@ export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: i
     try { cloudinaryCvUrl = new URL(String(biographyCvUrl)).hostname === 'res.cloudinary.com'; } catch {}
     const cloudinaryActiveCv = activeCv && record?.storage_provider === 'cloudinary' && cloudinaryCvUrl;
     if (legacyCloudinaryCv || cloudinaryActiveCv) {
-      const deliveryUrl = legacyCloudinaryStorage.publicUrl(key);
+      const publicUrl = legacyCloudinaryStorage.publicUrl(key);
+      // Cloudinary's attachment flag makes the final CDN response download
+      // the CV instead of rendering it inline in the browser.
+      const deliveryUrl = publicUrl.replace('/upload/', '/upload/fl_attachment:Anyaegbu-Emmanuel-Ikenna-CV.pdf/');
       return { __raw: true, status: 302, headers: {
         Location: deliveryUrl,
         'Cache-Control': 'public, max-age=300',

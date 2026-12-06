@@ -688,7 +688,7 @@ test('redirects only the active legacy Cloudinary CV when it has no media librar
   await db.query('UPDATE biography SET cv_url = $1', [url]);
   const served = await api('GET', '/api/media/file?key=' + encodeURIComponent(key), null, { auth: false });
   assert.equal(served.s, 302);
-  assert.equal(served.r.headers.get('location'), url);
+  assert.equal(served.r.headers.get('location'), url.replace('/upload/', '/upload/fl_attachment:Anyaegbu-Emmanuel-Ikenna-CV.pdf/'));
   assert.equal(served.j, '');
 });
 
