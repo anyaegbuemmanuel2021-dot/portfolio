@@ -375,7 +375,37 @@ export function mediaService(db, storage) {
           }
           const key = `${base}.${ext}`; await storage.put(key, data, mime); uploadedKeys.push(key);
           const row = { id, folder_id: folderId, storage_provider: storage.name, storage_key: key, url: storage.publicUrl(key), original_name: safeName, mime_type: mime, size_bytes: data.length, width: size.width || null, height: size.height || null, checksum: createHash('sha256').update(data).digest('hex'), alt_text: alt, variants: JSON.stringify(variants), created_by: adminId, created_at: now() };
-          const keys = Object.keys(row); await tx.query(`INSERT INTO media_files (${keys.join(',')}) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')})`, keys.map(k => row[k]));
+          const keys = Object.keys(row); await tx.query(`INSERT INTO media_files (${keys.join(',')}) VALUES (${keys.map((_, i) => '
+        });
+      } catch (error) {
+        await Promise.all(uploadedKeys.map(key => storage.remove(key).catch(() => {})));
+        throw error;
+      }
+    },
+    async list({ q, type, folderId, page = 1, limit = 30 }) { const w = [], p = []; if (q) { p.push('%' + q + '%'); w.push(`(original_name ILIKE $${p.length} OR alt_text ILIKE $${p.length})`); } if (type === 'image') w.push("mime_type LIKE 'image/%'"); if (type === 'document') w.push("mime_type NOT LIKE 'image/%'"); if (folderId) { p.push(folderId); w.push(`folder_id = $${p.length}`); } const cl = w.length ? ' WHERE ' + w.join(' AND ') : ''; limit = Math.min(Math.max(Math.floor(+limit) || 30, 1), 100);
+      const total = Number((await db.query(`SELECT COUNT(*) AS c FROM media_files${cl}`, p)).rows[0].c); const rows = (await db.query(`SELECT * FROM media_files${cl} ORDER BY created_at DESC LIMIT ${limit} OFFSET ${(Math.max(parseInt(page) || 1, 1) - 1) * limit}`, p)).rows.map(r => ({ ...r, variants: r.variants ? JSON.parse(r.variants) : [] })); return { rows, total, page: +page, limit }; },
+    usage: async id => (await db.query('SELECT entity, entity_id FROM media_usage_references WHERE media_id = $1', [id])).rows,
+    async remove(id, { force = false } = {}) { const m = (await db.query('SELECT * FROM media_files WHERE id = $1', [id])).rows[0]; if (!m) throw new HttpError(404, 'Not found'); const u = await svc.usage(id); if (u.length && !force) throw new HttpError(409, `This file is used in ${u.length} place(s). Remove it from them first.`, { usage: u });
+      await storage.remove(m.storage_key).catch(() => {}); for (const v of JSON.parse(m.variants || '[]')) await storage.remove(v.url.split('/').slice(-4).join('/')).catch(() => {}); await db.query('DELETE FROM media_files WHERE id = $1', [id]); },
+    async syncUsage(entity, entityId, urls) { await db.query('DELETE FROM media_usage_references WHERE entity = $1 AND entity_id = $2', [entity, entityId]); for (const u of [...new Set((urls || []).filter(Boolean))]) { const m = (await db.query('SELECT id FROM media_files WHERE url = $1', [u])).rows[0]; if (m) await db.query('INSERT INTO media_usage_references (id,media_id,entity,entity_id,created_at) VALUES ($1,$2,$3,$4,$5)', [randomUUID(), m.id, entity, entityId, now()]); } },
+    stats: async () => { const r = (await db.query('SELECT COUNT(*) AS c, COALESCE(SUM(size_bytes),0) AS s FROM media_files')).rows[0]; return { files: Number(r.c), bytes: Number(r.s) }; },
+  };
+  return svc;
+}
+ + (i + 1)).join(',')})`, keys.map(k => row[k]));
+          // A newly uploaded PDF/DOCX is the new active CV. Store a same-origin
+          // URL so the public frontend can stream the registered object through
+          // /api/media/file regardless of whether the backing store is Cloudinary
+          // or local storage.
+          if (['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(mime)) {
+            const cvUrl = '/api/media/file?key=' + encodeURIComponent(key);
+            const biography = (await tx.query('SELECT id FROM biography LIMIT 1')).rows[0];
+            if (biography) {
+              await tx.query('UPDATE biography SET cv_url = $1, updated_at = $2 WHERE id = $3', [cvUrl, now(), biography.id]);
+            } else {
+              await tx.query('INSERT INTO biography (id, headline, body, photo_url, cv_url, updated_at) VALUES ($1, $2, $3, $4, $5, $6)', [randomUUID(), null, null, null, cvUrl, now()]);
+            }
+          }
           return { ...row, variants, optimized: !!sharp };
         });
       } catch (error) {
