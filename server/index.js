@@ -63,8 +63,9 @@ export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: i
     // The active CV is already a public Cloudinary asset. Redirect the
     // browser to that exact, validated asset instead of proxy-fetching a
     // request-derived remote URL from the server.
-    const cloudinaryActiveCv = activeCv && record?.storage_provider === 'cloudinary'
-      && /^https:\\/\\/res\\.cloudinary\\.com\\//i.test(String(biographyCvUrl || ''));
+    let cloudinaryCvUrl = false;
+    try { cloudinaryCvUrl = new URL(String(biographyCvUrl)).hostname === 'res.cloudinary.com'; } catch {}
+    const cloudinaryActiveCv = activeCv && record?.storage_provider === 'cloudinary' && cloudinaryCvUrl;
     if (legacyCloudinaryCv || cloudinaryActiveCv) {
       const deliveryUrl = legacyCloudinaryStorage.publicUrl(key);
       return { __raw: true, status: 302, headers: {
