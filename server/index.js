@@ -43,7 +43,7 @@ export async function buildApp({ db, storage, mailer } = {}) {
     if (!record) throw new HttpError(404, 'Media not found');
     const publicMedia = isPublicMediaType(record.mime_type);
     const activeCv = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(record.mime_type)
-      && await isActivePublicCv({ key, cvUrl: (await db.query('SELECT cv_url FROM biography LIMIT 1')).rows[0]?.cv_url, siteUrl: config.siteUrl });
+      && await isActivePublicCv({ key, cvUrl: (await db.query('SELECT cv_url FROM biography LIMIT 1')).rows[0]?.cv_url, siteUrl: config.siteUrl, cloudName: config.storage.cloudinary.cloudName });
     if (!publicMedia && !activeCv) {
       const access = await auth.resolve(ctx.cookies.sid);
       if (!access?.admin.permissions.includes('media')) throw new HttpError(404, 'Media not found');
