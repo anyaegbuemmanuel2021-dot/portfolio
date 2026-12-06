@@ -60,6 +60,20 @@ export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: i
     }
     const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'audio/wav']);
     if (!allowedTypes.has(mimeType)) throw new HttpError(404, 'Media not found');
+    // The active CV is already a public Cloudinary asset. Redirect the
+    // browser to that exact, validated asset instead of proxy-fetching a
+    // request-derived remote URL from the server.
+    const cloudinaryActiveCv = activeCv && record?.storage_provider === 'cloudinary'
+      && /^https:\\/\\/res\\.cloudinary\\.com\\//i.test(String(biographyCvUrl || ''));
+    if (legacyCloudinaryCv || cloudinaryActiveCv) {
+      const deliveryUrl = legacyCloudinaryStorage.publicUrl(key);
+      return { __raw: true, status: 302, headers: {
+        Location: deliveryUrl,
+        'Cache-Control': 'public, max-age=300',
+        'X-Robots-Tag': 'noindex',
+        'X-Content-Type-Options': 'nosniff',
+      }, body: '' };
+    }
     let body;
     try {
       if (legacyCloudinaryCv) body = await legacyCloudinaryStorage.get(key);
