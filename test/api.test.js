@@ -680,3 +680,20 @@ test('page content records are managed by admins and exposed only when published
     await api('DELETE', '/api/admin/page_content/' + id);
   }
 });
+
+
+test('uploading a PDF automatically activates it as the public frontend CV', async () => {
+  const pdf = Buffer.from('%PDF-1.4\\n1 0 obj<</Type/Catalog>>endobj\\n%%EOF');
+  const uploaded = await api('POST', '/api/media/upload', pdf, {
+    raw: true,
+    headers: { 'content-type': 'application/pdf', 'x-filename': 'Emmanuel-CV-auto-test.pdf' }
+  });
+  assert.equal(uploaded.s, 201);
+  assert.equal(uploaded.j.data.mime_type, 'application/pdf');
+  const biography = (await db.query('SELECT cv_url FROM biography LIMIT 1')).rows[0];
+  assert.equal(biography.cv_url, '/api/media/file?key=' + encodeURIComponent(uploaded.j.data.storage_key));
+  const served = await api('GET', biography.cv_url, null, { auth: false });
+  assert.equal(served.s, 200);
+  assert.equal(served.r.headers.get('content-type'), 'application/pdf');
+  assert.equal(served.j, pdf.toString());
+});

@@ -375,7 +375,21 @@ export function mediaService(db, storage) {
           }
           const key = `${base}.${ext}`; await storage.put(key, data, mime); uploadedKeys.push(key);
           const row = { id, folder_id: folderId, storage_provider: storage.name, storage_key: key, url: storage.publicUrl(key), original_name: safeName, mime_type: mime, size_bytes: data.length, width: size.width || null, height: size.height || null, checksum: createHash('sha256').update(data).digest('hex'), alt_text: alt, variants: JSON.stringify(variants), created_by: adminId, created_at: now() };
-          const keys = Object.keys(row); await tx.query(`INSERT INTO media_files (${keys.join(',')}) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')})`, keys.map(k => row[k]));
+          const keys = Object.keys(row);
+          const insertSql = 'INSERT INTO media_files (' + keys.join(',') + ') VALUES (' + keys.map((_, i) => '$' + (i + 1)).join(',') + ')';
+          await tx.query(insertSql, keys.map(k => row[k]));
+          // A newly uploaded PDF/DOCX becomes the active CV. Use a same-origin
+          // URL so the public frontend streams the registered object through
+          // the existing media endpoint for either Cloudinary or local storage.
+          if (['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(mime)) {
+            const cvUrl = '/api/media/file?key=' + encodeURIComponent(key);
+            const biography = (await tx.query('SELECT id FROM biography LIMIT 1')).rows[0];
+            if (biography) {
+              await tx.query('UPDATE biography SET cv_url = $1, updated_at = $2 WHERE id = $3', [cvUrl, now(), biography.id]);
+            } else {
+              await tx.query('INSERT INTO biography (id, headline, body, photo_url, cv_url, updated_at) VALUES ($1, $2, $3, $4, $5, $6)', [randomUUID(), null, null, null, cvUrl, now()]);
+            }
+          }
           return { ...row, variants, optimized: !!sharp };
         });
       } catch (error) {
