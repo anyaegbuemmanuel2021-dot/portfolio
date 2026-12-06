@@ -104,7 +104,8 @@ test('Cloudinary raw media retrieval falls back to signed delivery for restricte
     const body = await store.get(key);
     assert.equal(body.toString(), '%PDF-private');
     assert.equal(urls.length, 2);
-    assert.match(urls[1], /\\/raw\\/upload\\/s--[A-Za-z0-9_-]{8}--\\//);
+    assert.ok(urls[1].includes('/raw/upload/s--'));
+    assert.match(urls[1], /s--[A-Za-z0-9_-]{8}--/);
   } finally {
     globalThis.fetch = originalFetch;
   }
