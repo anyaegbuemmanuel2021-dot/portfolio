@@ -315,6 +315,11 @@ export function mediaService(db, storage) {
             await tx.query('UPDATE articles SET content_md = REPLACE(content_md, $1, $2), content_html = REPLACE(content_html, $1, $2) WHERE content_md LIKE $3 OR content_html LIKE $3', [row.url, nextUrl, `%${row.url}%`]);
             await tx.query('UPDATE article_revisions SET content_md = REPLACE(content_md, $1, $2) WHERE content_md LIKE $3', [row.url, nextUrl, `%${row.url}%`]);
             await tx.query('UPDATE biography SET photo_url = $1 WHERE photo_url = $2', [nextUrl, row.url]);
+            // Public CV links must go through this app's access-controlled media route.
+            // The route streams the registered object using a server-signed Cloudinary request.
+            if (row.storage_provider === 'cloudinary' && ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(row.mime_type)) {
+              await tx.query('UPDATE biography SET cv_url = $1 WHERE cv_url = $2', [localUrl(row.storage_key), row.url]);
+            }
             await tx.query('UPDATE project_images SET url = $1 WHERE url = $2', [nextUrl, row.url]);
           }
           if (variantsChanged) await tx.query('UPDATE media_files SET variants = $1 WHERE id = $2', [JSON.stringify(nextVariants), row.id]);
