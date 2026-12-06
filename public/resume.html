@@ -14,7 +14,7 @@
     *{box-sizing:border-box}
     body{margin:0;background:#edf1f3;color:var(--ink);font:15px/1.6 "DM Sans",Arial,sans-serif}
     .toolbar{max-width:900px;margin:24px auto 12px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 24px}
-    .toolbar a,.toolbar button{font:600 14px "DM Sans",Arial,sans-serif;color:var(--accent);background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;cursor:pointer}
+    .toolbar a,.toolbar button{font:600 14px "DM Sans",Arial,sans-serif;color:var(--accent);background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;cursor:pointer}.toolbar__actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.toolbar__download{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important}.toolbar__download[hidden]{display:none}
     main{max-width:900px;margin:0 auto 40px;background:var(--paper);padding:56px 64px;box-shadow:0 12px 40px rgba(20,35,45,.08)}
     h1,h2,h3,p{margin-top:0}
     h1{font:42px/1.1 "DM Serif Display",Georgia,serif;letter-spacing:-.02em;margin-bottom:8px}
@@ -40,7 +40,7 @@
   <link rel="stylesheet" href="/assets/css/premium-polish.css" />
 </head>
 <body>
-  <div class="toolbar"><a href="index.html">← Back to portfolio</a><button type="button" id="printResume">Print / Save as PDF</button></div>
+  <div class="toolbar"><a href="index.html">← Back to portfolio</a><div class="toolbar__actions"><a class="toolbar__download" id="downloadResume" href="#" hidden>↓ Download CV</a><button type="button" id="printResume">Print / Save as PDF</button></div></div>
   <main data-cms-page-section="document">
     <header>
       <h1 data-cms-title>Anyaegbu Emmanuel Ikenna</h1>
