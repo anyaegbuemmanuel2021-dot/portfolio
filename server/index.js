@@ -47,7 +47,8 @@ export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: i
     // server-side Cloudinary credentials.
     const legacyCloudinaryCv = !record && Boolean(legacyCloudinaryStorage)
       && isActivePublicCv({ key, cvUrl: biographyCvUrl, siteUrl: config.siteUrl, cloudName: config.storage.cloudinary.cloudName })
-      && /^https:\/\/res\.cloudinary\.com\//i.test(String(biographyCvUrl || ''));
+      && /^https:\/\/res\.cloudinary\.com\//i.test(String(biographyCvUrl || ''))
+      && /\.(pdf|docx)$/i.test(key);
     if (!record && !legacyCloudinaryCv) throw new HttpError(404, 'Media not found');
     const mimeType = record?.mime_type || (/\.docx$/i.test(key) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf');
     const publicMedia = isPublicMediaType(mimeType);
@@ -70,7 +71,7 @@ export async function buildApp({ db, storage, mailer, legacyCloudinaryStorage: i
       log.error('media_delivery_failed', { provider: record?.storage_provider || 'cloudinary-legacy', reason: String(error?.message || error).slice(0, 240) });
       throw new HttpError(502, 'Media storage could not deliver this file');
     }
-    return { __raw: true, status: 200, headers: { 'Content-Type': record.mime_type, 'Content-Length': body.length, 'Content-Disposition': 'inline', 'Cache-Control': publicMedia || activeCv ? 'public, max-age=300' : 'private, no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' }, body };
+    return { __raw: true, status: 200, headers: { 'Content-Type': mimeType, 'Content-Length': body.length, 'Content-Disposition': 'inline', 'Cache-Control': publicMedia || activeCv ? 'public, max-age=300' : 'private, no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' }, body };
   });
   app.middleware = async (ctx, opts) => {
     const m = ctx.req.method;
