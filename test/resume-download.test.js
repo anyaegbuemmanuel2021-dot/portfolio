@@ -43,7 +43,7 @@ test('legacy Cloudinary raw CV links use the same-origin attachment endpoint', a
 test('new same-origin CV links remain on the registered media endpoint', async () => {
   const url = '/api/media/file?key=' + encodeURIComponent('uploads/2026/12/new-cv.pdf');
   const { download } = await renderDownloadLink(url);
-  assert.equal(download.href, url);
+  assert.equal(download.href, new URL(url, 'https://portfolio.example').href);
   assert.equal(download.hidden, false);
 });
 
