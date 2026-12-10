@@ -6,6 +6,26 @@
   function el(tag, cls, value) { var n=document.createElement(tag); if(cls)n.className=cls; if(value!==undefined)n.textContent=value; return n; }
   function external(value) { try { var u=new URL(String(value||'')); return /^https?:$/.test(u.protocol)?u.href:null; } catch (_) { return null; } }
   function link(parent, value, label, secondary) { var href=external(value); if(!href)return; var a=el('a',secondary?'btn btn--outline':'btn',label); a.href=href; a.target='_blank'; a.rel='noopener noreferrer'; parent.appendChild(a); }
+  function splitDescription(source) {
+    var sections = [], overview = [], current = null;
+    var headings = [
+      { title: 'The problem', match: /^(?:the\s+)?(?:problem(?:\s+it\s+solves)?|challenge)$/i },
+      { title: 'My contribution', match: /^(?:my\s+)?(?:contribution|role)$/i },
+      { title: 'Results', match: /^(?:results?|outcomes?|impact)$/i }
+    ];
+    String(source || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
+      var heading = line.match(/^#{1,3}\s+(.+?)\s*#*\s*$/);
+      var known = heading && headings.find(function (item) { return item.match.test(heading[1].trim()); });
+      if (known) { current = { title: known.title, body: [] }; sections.push(current); return; }
+      (current ? current.body : overview).push(line);
+    });
+    return { overview: overview.join('\n').trim(), sections: sections.map(function (item) { return { title: item.title, body: item.body.join('\n').trim() }; }).filter(function (item) { return item.body; }) };
+  }
+  function appendParagraphs(parent, source) {
+    String(source || '').split(/\n{2,}/).forEach(function (part) {
+      var value = part.trim(); if (value) parent.appendChild(el('p', '', value.replace(/^#{1,3}\s+/, '')));
+    });
+  }
   function render(p) {
     var title=String(p.title||'Project'), description=String(p.description||p.summary||'');
     document.title=title+' — Anyaegbu Emmanuel'; root.replaceChildren();
@@ -16,7 +36,9 @@
     var actions=el('div','project-detail__actions'); link(actions,p.url,'View live project',false); link(actions,p.repo_url,'View source code',true); if(actions.childNodes.length)root.appendChild(actions);
     var cover=external(p.cover_url||p.image_url); if(cover){var fig=el('figure','project-detail__cover'),img=el('img');img.src=cover;img.alt=title+' preview';img.loading='eager';img.decoding='async';fig.appendChild(img);root.appendChild(fig);}
     var grid=el('div','project-detail__grid'), main=el('div','project-detail__main');
-    if(description){var section=el('section');section.appendChild(el('h2','','Overview'));description.split(/\n{2,}/).forEach(function(t){if(t.trim())section.appendChild(el('p','',t.trim()));});main.appendChild(section);}
+    var detail = splitDescription(description);
+    if(detail.overview){var overview=el('section');overview.appendChild(el('h2','','Overview'));appendParagraphs(overview,detail.overview);main.appendChild(overview);}
+    detail.sections.forEach(function(item){var section=el('section');section.appendChild(el('h2','',item.title));appendParagraphs(section,item.body);main.appendChild(section);});
     if(main.childNodes.length)grid.appendChild(main);
     var tags=Array.isArray(p.tags)?p.tags:String(p.tags||'').split(/[,|]/).map(function(t){return t.trim();}).filter(Boolean);
     if(tags.length){var aside=el('aside','project-detail__aside'),list=el('ul','project-detail__tags');aside.appendChild(el('h2','','Technology & tools'));tags.forEach(function(t){list.appendChild(el('li','',String(t)));});aside.appendChild(list);grid.appendChild(aside);}
