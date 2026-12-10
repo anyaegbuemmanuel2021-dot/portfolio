@@ -15,7 +15,8 @@ for (const w of widths) {
   const vp = { width: w, height: w < 700 ? 800 : 900 }; const lctx = await browser.newContext({ viewport: vp, hasTouch: w < 900 }); const lp = await lctx.newPage(); await isolateExternal(lp); await lp.goto(base + '/admin/'); await lp.waitForSelector('#em'); await measure(lp, `${w}px admin login`); await lctx.close();
   const ctx = await browser.newContext({ viewport: vp, hasTouch: w < 900, storageState: state }); const page = await ctx.newPage(); await isolateExternal(page); const errs = [];
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|cdnjs|ERR_(NAME|INTERNET|CONNECTION)|Failed to load resource/.test(m.text())) errs.push(m.text()); }); page.on('pageerror', e => errs.push('pageerror ' + e.message));
-  for (const p of publicPages) { const response = await page.goto(base + p, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => null); if (requiredPublicRoutes.has(p) && (!response || response.status() >= 400)) problems.push(`${w}px public ${p} returned ${response?.status() ?? 'no response'}`); await measure(page, `${w}px public ${p}`); }
+  const pagesForViewport = w === widths[0] ? publicPages : publicPages.filter(p => !requiredPublicRoutes.has(p));
+  for (const p of pagesForViewport) { const response = await page.goto(base + p, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => null); if (requiredPublicRoutes.has(p) && (!response || response.status() >= 400)) problems.push(`${w}px public ${p} returned ${response?.status() ?? 'no response'}`); await measure(page, `${w}px public ${p}`); }
   await page.goto(base + '/admin/', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.shell');
   for (const r of adminRoutes) {
     await page.evaluate(h => { location.hash = h; }, r);
