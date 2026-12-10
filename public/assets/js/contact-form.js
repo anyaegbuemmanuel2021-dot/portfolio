@@ -57,14 +57,16 @@ function showMsg(message, type) {
   msg.className = 'form-msg form-msg--' + (type === 'success' ? 'success' : 'error');
   msg.setAttribute('role', type === 'success' ? 'status' : 'alert');
 }
-function safeOutboundLink(value) {
+function navigateOutboundLink(value, newTab) {
   try {
     const url = new URL(String(value || ''), window.location.origin);
-    const token = url.pathname.match(/^\/api\/links\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/);
-    if (url.origin !== window.location.origin || !token || url.search || url.hash) return '';
-    return url.href;
+    const validToken = /^\/api\/links\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(url.pathname);
+    if (url.origin !== window.location.origin || !validToken || url.search || url.hash) return false;
+    if (newTab) window.open(url.href, '_blank', 'noopener,noreferrer');
+    else window.location.assign(url.href);
+    return true;
   } catch (_) {
-    return '';
+    return false;
   }
 }
 function invalidateSavedSubmission() {
@@ -108,7 +110,7 @@ form.addEventListener('submit', async e => {
   try {
     const response = await window.PortfolioAPI.submitContact(payload);
     if (!response || !response.data || !response.data.received || !response.data.id) throw new Error('The server did not confirm that your message was saved. Please try again.');
-    savedContact = { ...d, whatsappUrl: safeOutboundLink(response.data.whatsapp_url), emailUrl: safeOutboundLink(response.data.email_url) };
+    savedContact = { ...d, whatsappUrl: response.data.whatsapp_url || '', emailUrl: response.data.email_url || '' };
     waBtn.disabled = false; emailBtn.disabled = false;
     showMsg('Your message has been saved successfully and is now available in the admin dashboard. You can optionally continue through WhatsApp or email.', 'success');
     turnstileToken = '';
@@ -125,10 +127,8 @@ form.addEventListener('submit', async e => {
 });
 
 waBtn.addEventListener('click', () => {
-  if (!savedContact || !savedContact.whatsappUrl) { showMsg('Submit your message first so a secure WhatsApp link can be created.', 'error'); return; }
-  window.open(savedContact.whatsappUrl, '_blank', 'noopener,noreferrer');
+  if (!savedContact || !navigateOutboundLink(savedContact.whatsappUrl, true)) { showMsg('Submit your message first so a secure WhatsApp link can be created.', 'error'); return; }
 });
 emailBtn.addEventListener('click', () => {
-  if (!savedContact || !savedContact.emailUrl) { showMsg('Submit your message first so a secure email link can be created.', 'error'); return; }
-  window.location.href = savedContact.emailUrl;
+  if (!savedContact || !navigateOutboundLink(savedContact.emailUrl, false)) { showMsg('Submit your message first so a secure email link can be created.', 'error'); return; }
 });
