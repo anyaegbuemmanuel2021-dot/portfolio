@@ -1,0 +1,10 @@
+/* Homepage flagship project storytelling and balanced four-card layout. */
+.featured-projects__grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.featured-projects__grid>.project-card{height:100%;display:flex;flex-direction:column}
+.featured-projects__grid .project-card__body{display:flex;flex:1;flex-direction:column}
+.project-card__facts{display:grid;gap:var(--space-3);margin:var(--space-4) 0 0;padding:0}
+.project-card__facts>div{border-top:1px solid var(--color-border);padding-top:var(--space-3)}
+.project-card__facts dt{font-family:var(--font-mono);font-size:var(--text-xs);letter-spacing:.12em;text-transform:uppercase;color:var(--color-gold)}
+.project-card__facts dd{margin:var(--space-1) 0 0;font-size:var(--text-sm);line-height:1.65;color:var(--color-text-secondary)}
+.featured-projects__grid .project-card__actions{margin-top:auto;padding-top:var(--space-5);display:flex;flex-wrap:wrap;gap:var(--space-3)}
+@media(max-width:760px){.featured-projects__grid{grid-template-columns:minmax(0,1fr)}}
