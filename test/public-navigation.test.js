@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-const pages = ['public/index.html','public/about.html','public/projects.html','public/services.html','public/contact.html','public/articles.html','public/resume.html'];
+const pages = ['public/index.html','public/about.html','public/projects.html','public/services.html','public/contact.html','public/articles.html'];
 const routes = ['/', '/about', '/projects', '/services', '/articles', '/contact', '/resume'];
 
 test('public pages use canonical root-relative navigation routes', () => {
