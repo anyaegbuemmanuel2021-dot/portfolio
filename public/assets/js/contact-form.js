@@ -57,6 +57,16 @@ function showMsg(message, type) {
   msg.className = 'form-msg form-msg--' + (type === 'success' ? 'success' : 'error');
   msg.setAttribute('role', type === 'success' ? 'status' : 'alert');
 }
+function safeOutboundLink(value) {
+  try {
+    const url = new URL(String(value || ''), window.location.origin);
+    const token = url.pathname.match(/^\/api\/links\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/);
+    if (url.origin !== window.location.origin || !token || url.search || url.hash) return '';
+    return url.href;
+  } catch (_) {
+    return '';
+  }
+}
 function invalidateSavedSubmission() {
   if (!savedContact) return;
   savedContact = null; waBtn.disabled = true; emailBtn.disabled = true;
@@ -98,7 +108,7 @@ form.addEventListener('submit', async e => {
   try {
     const response = await window.PortfolioAPI.submitContact(payload);
     if (!response || !response.data || !response.data.received || !response.data.id) throw new Error('The server did not confirm that your message was saved. Please try again.');
-    savedContact = { ...d, whatsappUrl: response.data.whatsapp_url || '', emailUrl: response.data.email_url || '' };
+    savedContact = { ...d, whatsappUrl: safeOutboundLink(response.data.whatsapp_url), emailUrl: safeOutboundLink(response.data.email_url) };
     waBtn.disabled = false; emailBtn.disabled = false;
     showMsg('Your message has been saved successfully and is now available in the admin dashboard. You can optionally continue through WhatsApp or email.', 'success');
     turnstileToken = '';
