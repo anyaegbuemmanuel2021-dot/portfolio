@@ -1,0 +1,6 @@
+/* Lightweight local icon fallbacks for the public site. */
+.fa-solid,.fas,.fab,.fa-brands{display:inline-block;font-family:inherit;font-style:normal;font-weight:700;line-height:1}
+.fa-moon:before{content:"☾"}.fa-arrow-right:before{content:"→"}.fa-arrow-up-right-from-square:before{content:"↗"}
+.fa-whatsapp:before{content:"WA"}.fa-linkedin-in:before{content:"in"}.fa-github:before{content:"GH"}
+.fa-instagram:before{content:"◎"}.fa-tiktok:before{content:"♪"}.fa-envelope:before{content:"✉"}
+.fa-arrow-left:before{content:"←"}.fa-check:before{content:"✓"}.fa-plus:before{content:"+"}

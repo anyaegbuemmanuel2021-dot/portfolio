@@ -1,5 +1,6 @@
 // Dynamic SEO metadata, entity landing pages, XML sitemap, robots.txt and RSS feed.
 import { config } from '../config.js';
+import { splitProjectDescription } from '../lib/project-description.js';
 let _db;
 let siteBaseCache = { value: null, expiresAt: 0 };
 const SEO_CACHE_MS = 30e3;
@@ -138,13 +139,23 @@ const safeLink = value => {
   const u = validUrl(raw);
   return u || null;
 };
+
+function projectDescriptionHtml(source) {
+  const { overview, sections } = splitProjectDescription(source);
+  const renderParagraphs = value => String(value || '').split(/\r?\n{2,}/).map(part => part.trim()).filter(Boolean).map(part => '<p>' + esc(part).replace(/\r?\n/g, '<br>') + '</p>').join('\n');
+  const blocks = [];
+  if (overview) blocks.push('<section aria-labelledby="project-overview"><h2 id="project-overview">Overview</h2>' + renderParagraphs(overview) + '</section>');
+  for (const section of sections) blocks.push('<section aria-labelledby="project-' + section.key + '"><h2 id="project-' + section.key + '">' + esc(section.title) + '</h2>' + renderParagraphs(section.body) + '</section>');
+  return blocks.join('\n');
+}
+
 function pageHtml(kind, row, base) {
   const title = cleanText(row.seo_title || row.title);
   const description = metaDescription(row.seo_description, [row.summary, row.description, row.category, row.tags && 'Technologies: ' + row.tags].filter(Boolean).join(' '));
   const path = '/' + (kind === 'project' ? 'projects' : 'services') + '/' + encodeURIComponent(row.slug);
   const canonical = validUrl(row.canonical_url) || canonicalUrl(base, path);
   const image = imageUrl(kind === 'project' ? row.cover_url : row.image_url, base);
-  const paragraphs = String(row.description || row.summary || '').split(/\r?\n{2,}/).map(s => s.trim()).filter(Boolean).map(s => '<p>' + esc(s).replace(/\r?\n/g, '<br>') + '</p>').join('\n');
+  const paragraphs = kind === 'project' ? projectDescriptionHtml(row.description || '') : String(row.description || row.summary || '').split(/\r?\n{2,}/).map(s => s.trim()).filter(Boolean).map(s => '<p>' + esc(s).replace(/\r?\n/g, '<br>') + '</p>').join('\n');
   const links = [];
   if (kind === 'project' && safeLink(row.url)) links.push('<a class="button" href="' + esc(safeLink(row.url)) + '" rel="nofollow noopener" target="_blank">View project</a>');
   if (kind === 'project' && safeLink(row.repo_url)) links.push('<a class="button secondary" href="' + esc(safeLink(row.repo_url)) + '" rel="nofollow noopener" target="_blank">Source code</a>');
@@ -153,7 +164,7 @@ function pageHtml(kind, row, base) {
     : { '@context': 'https://schema.org', '@type': 'Service', name: title, description, url: canonical, provider: { '@type': 'Person', name: 'Anyaegbu Emmanuel Ikenna' }, areaServed: { '@type': 'Country', name: 'Nigeria' } };
   const seoTitle = clip(title + ' | Anyaegbu Emmanuel', 60);
   const head = metaTags({ canonical, title: seoTitle, description, image: socialImageUrl(image), imageAlt: title, type: kind === 'project' ? 'article' : 'website', jsonLd: schema });
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(seoTitle) + '</title><meta name="description" content="' + esc(description) + '">\n' + head + '\n<link rel="stylesheet" href="/assets/css/global.css"><link rel="stylesheet" href="/assets/css/platform.css"><link rel="stylesheet" href="/assets/css/project-detail.css"><style>body{min-height:100vh}.seo-detail{width:min(900px,calc(100% - 36px));margin:8rem auto 4rem}.seo-detail img{width:100%;max-height:520px;object-fit:cover;border-radius:18px}.seo-detail h1{font-size:clamp(2.2rem,6vw,4.5rem);line-height:1.08}.seo-detail p{font-size:1.08rem;line-height:1.8}.seo-actions{display:flex;gap:12px;flex-wrap:wrap;margin:2rem 0}.button{display:inline-block;padding:12px 18px;border-radius:8px;background:#c8a96e;color:#111;text-decoration:none}.button.secondary{background:transparent;border:1px solid currentColor;color:inherit}.back{display:inline-block;margin-bottom:2rem}</style></head><body><main class="seo-detail"><a class="back" href="/' + (kind === 'project' ? 'projects' : 'services') + '">← Back to ' + (kind === 'project' ? 'projects' : 'services') + '</a><article><h1>' + esc(title) + '</h1>' + (image ? '<img src="' + esc(image) + '" alt="' + esc(row.title || title) + '" loading="eager">' : '') + (row.category ? '<p><strong>' + esc(row.category) + '</strong></p>' : '') + (row.price_note ? '<p><strong>' + esc(row.price_note) + '</strong></p>' : '') + '<p>' + esc(row.summary || '').replace(/\r?\n/g, '<br>') + '</p>' + paragraphs + '<div class="seo-actions">' + links.join('') + '<a class="button secondary" href="/contact">Discuss a project</a></div></article></main><script src="/assets/js/config.js"></script><script src="/assets/js/main.js"></script><script src="/assets/js/site.js"></script></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(seoTitle) + '</title><meta name="description" content="' + esc(description) + '">\n' + head + '\n<link rel="stylesheet" href="/assets/css/global.css"><link rel="stylesheet" href="/assets/css/platform.css"><link rel="stylesheet" href="/assets/css/project-detail.css"><style>body{min-height:100vh}.seo-detail{width:min(900px,calc(100% - 36px));margin:8rem auto 4rem}.seo-detail img{width:100%;max-height:520px;object-fit:cover;border-radius:18px}.seo-detail h1{font-size:clamp(2.2rem,6vw,4.5rem);line-height:1.08}.seo-detail p{font-size:1.08rem;line-height:1.8}.seo-actions{display:flex;gap:12px;flex-wrap:wrap;margin:2rem 0}.button{display:inline-block;padding:12px 18px;border-radius:8px;background:#c8a96e;color:#111;text-decoration:none}.button.secondary{background:transparent;border:1px solid currentColor;color:inherit}.back{display:inline-block;margin-bottom:2rem}</style></head><body><main class="seo-detail"><a class="back" href="/' + (kind === 'project' ? 'projects' : 'services') + '">← Back to ' + (kind === 'project' ? 'projects' : 'services') + '</a><article><h1>' + esc(title) + '</h1>' + (image ? '<img src="' + esc(image) + '" alt="' + esc(row.title || title) + '" loading="eager">' : '') + (row.category ? '<p><strong>' + esc(row.category) + '</strong></p>' : '') + (row.price_note ? '<p><strong>' + esc(row.price_note) + '</strong></p>' : '') + '<p>' + esc(row.summary || '').replace(/\r?\n/g, '<br>') + '</p>' + (kind === 'project' ? '<div class="project-detail__grid"><div class="project-detail__main">' + paragraphs + '</div></div>' : paragraphs) + '<div class="seo-actions">' + links.join('') + '<a class="button secondary" href="/contact">Discuss a project</a></div></article></main><script src="/assets/js/config.js"></script><script src="/assets/js/main.js"></script><script src="/assets/js/site.js"></script></body></html>';
 }
 export async function dynamicHtml(pathname) {
   if (!_db) return null;
