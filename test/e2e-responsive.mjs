@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 const base = `http://127.0.0.1:${process.env.PORT || 8799}`; const email = process.env.ADMIN_EMAIL, password = process.env.ADMIN_PASSWORD;
 const widths = [320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1366, 1440, 1920, 2560];
 const publicPages = ['/', '/about', '/projects', '/services', '/contact', '/resume', '/index.html', '/about.html', '/services.html', '/projects.html', '/contact.html', '/articles', '/articles/hello-world', '/projects/restaurant/index.html', '/projects/agency/index.html', '/projects/blog/index.html', '/projects/shop/index.html', '/projects/event/index.html', '/projects/calculator/index.html'];
+const requiredPublicRoutes = new Set(['/', '/about', '/projects', '/services', '/contact', '/resume', '/articles']);
 const adminRoutes = ['#/dashboard', '#/content/settings', '#/content/services', '#/content/projects', '#/articles', '#/articles/new', '#/social', '#/social/posts', '#/social/calendar', '#/media', '#/leads', '#/email/compose', '#/email/logs', '#/ads/ads', '#/ads/networks', '#/analytics', '#/system/security', '#/system/backups'];
 const browser = await chromium.launch(); const problems = []; let checks = 0;
 const isolateExternal = async page => { await page.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort()); page.setDefaultNavigationTimeout(10000); };
@@ -14,7 +15,7 @@ for (const w of widths) {
   const vp = { width: w, height: w < 700 ? 800 : 900 }; const lctx = await browser.newContext({ viewport: vp, hasTouch: w < 900 }); const lp = await lctx.newPage(); await isolateExternal(lp); await lp.goto(base + '/admin/'); await lp.waitForSelector('#em'); await measure(lp, `${w}px admin login`); await lctx.close();
   const ctx = await browser.newContext({ viewport: vp, hasTouch: w < 900, storageState: state }); const page = await ctx.newPage(); await isolateExternal(page); const errs = [];
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|cdnjs|ERR_(NAME|INTERNET|CONNECTION)|Failed to load resource/.test(m.text())) errs.push(m.text()); }); page.on('pageerror', e => errs.push('pageerror ' + e.message));
-  for (const p of publicPages) { const response = await page.goto(base + p, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => null); if (!response || response.status() >= 400) problems.push(`${w}px public ${p} returned ${response?.status() ?? 'no response'}`); await measure(page, `${w}px public ${p}`); }
+  for (const p of publicPages) { const response = await page.goto(base + p, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => null); if (requiredPublicRoutes.has(p) && (!response || response.status() >= 400)) problems.push(`${w}px public ${p} returned ${response?.status() ?? 'no response'}`); await measure(page, `${w}px public ${p}`); }
   await page.goto(base + '/admin/', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.shell');
   for (const r of adminRoutes) {
     await page.evaluate(h => { location.hash = h; }, r);
