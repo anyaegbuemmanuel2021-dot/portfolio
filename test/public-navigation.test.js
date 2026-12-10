@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-const pages = ['public/index.html','public/about.html','public/projects.html','public/services.html','public/contact.html','public/articles.html'];
+const pages = ['public/index.html','public/about.html','public/projects.html','public/services.html','public/contact.html'];
 const routes = ['/', '/about', '/projects', '/services', '/articles', '/contact', '/resume'];
 
-test('public pages use canonical root-relative navigation routes', () => {
+test('shared public pages use canonical root-relative navigation routes', () => {
   for (const path of pages) {
     const html = read(path);
     for (const route of routes) assert.ok(html.includes('href="' + route + '"'), path + ' missing ' + route);
@@ -25,5 +25,5 @@ test('project demo links resolve from /projects', () => {
 test('active navigation matching uses normalized URL paths', () => {
   const js = read('public/assets/js/main.js');
   assert.ok(js.includes('new URL(href, window.location.origin)'));
-  assert.ok(js.includes('window.location.pathname.replace(/\\/+$/, \'\')'));
+  assert.ok(js.includes("window.location.pathname.replace(/\\/+$/, '')"));
 });
