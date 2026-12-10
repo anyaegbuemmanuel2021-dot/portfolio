@@ -27,7 +27,7 @@ test('homepage uses web-development positioning and displays the admin-managed p
 test('homepage presents a concise expertise overview and links to the full services catalogue', () => {
   const home = read('public/index.html');
   const section = home.split('<section class="expertise section"')[1]?.split('</section>')[0] || '';
-  for (const name of ['Web &amp; application development', 'Full-stack builds', 'AI-assisted creative work']) {
+  for (const name of ['Web &amp; application development', 'Full-stack project development', 'AI-assisted creative work']) {
     assert.ok(section.includes(name), 'Missing homepage expertise: ' + name);
   }
   assert.equal((section.match(/<li class="expertise__item"/g) || []).length, 3);
