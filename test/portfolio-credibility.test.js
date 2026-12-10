@@ -145,17 +145,18 @@ test('light mode keeps desktop and mobile navigation surfaces and controls reada
   assert.match(css, /\[data-theme="light"\] \.nav__hamburger span/);
 });
 
-test('homepage showcases eleven projects and builds while retaining all six labelled demos', () => {
+test('homepage prioritises four flagship software projects and links to the complete projects catalogue', () => {
   const html = read('public/index.html');
+  const projects = read('public/projects.html');
+  for (const name of ['XOFT AI — Personal AI Assistant', 'SocialPulse — Social Video Platform', 'Softly Digital — Enterprise CBT Platform', 'MedPulse — Medical Learning Platform']) {
+    assert.ok(html.includes(name), 'missing flagship project: ' + name);
+  }
+  assert.equal((html.match(/<article class="project-card project-card--feature"/g) || []).length, 4);
+  assert.match(html, /Smaller builds and website demonstrations are on the projects page/);
   for (const slug of ['restaurant', 'agency', 'blog', 'shop', 'event', 'calculator']) {
-    assert.ok(html.includes('projects/' + slug + '/index.html'), 'missing homepage demo link for ' + slug);
+    assert.ok(projects.includes('projects/' + slug + '/index.html'), 'missing project-page demo link for ' + slug);
   }
-  for (const name of ['MedPulse', 'Softly Digital — Enterprise CBT Platform', 'SocialPulse', 'Church Media Broadcast System', 'XOFT']) {
-    assert.ok(html.includes(name), 'missing project entry: ' + name);
-  }
-  assert.equal((html.match(/<article class="project-card"/g) || []).length, 11);
-  assert.match(html, /Website Projects & Demonstrations/);
-  assert.match(html, /Projects & builds/i);
+  assert.match(html, /Projects I have built|Software I have built/);
 });
 
 

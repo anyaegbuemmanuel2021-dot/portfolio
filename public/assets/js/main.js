@@ -121,13 +121,15 @@ const Nav = {
   },
 
   setActiveLink() {
-    const currentPath = window.location.pathname.split('/').pop() || 'index.html';
+    const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
 
     document.querySelectorAll('.nav__link, .nav__mobile-link').forEach(link => {
       const href = link.getAttribute('href');
-      if (href === currentPath || (currentPath === '' && href === 'index.html')) {
-        link.classList.add('active');
-      }
+      if (!href) return;
+      try {
+        const linkPath = new URL(href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+        if (linkPath === currentPath) link.classList.add('active');
+      } catch (_) {}
     });
   }
 };
