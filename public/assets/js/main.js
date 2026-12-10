@@ -121,13 +121,13 @@ const Nav = {
   },
 
   setActiveLink() {
-    const currentPath = window.location.pathname.replace(/\\/+$/, '') || '/';
+    const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
 
     document.querySelectorAll('.nav__link, .nav__mobile-link').forEach(link => {
       const href = link.getAttribute('href');
       if (!href) return;
       try {
-        const linkPath = new URL(href, window.location.origin).pathname.replace(/\\/+$/, '') || '/';
+        const linkPath = new URL(href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
         if (linkPath === currentPath) link.classList.add('active');
       } catch (_) {}
     });
