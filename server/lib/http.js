@@ -254,6 +254,11 @@ async function serveStatic(ctx) {
   if (!isPathInsideRoot(base, file)) throw new HttpError(403, 'Forbidden');
   if (rel.endsWith('/')) file = join(file, 'index.html');
   let found = await tryFileWithinRoot(base, file) || await tryFileWithinRoot(base, file + '.html') || await tryFileWithinRoot(base, join(file, 'index.html'));
+  // CMS-rendered project records are handled above. If no record exists, use the
+  // data-backed public template as a graceful fallback; keep real demo directories first.
+  let projectSlugPath = p.startsWith('/projects/') ? p.slice('/projects/'.length) : '';
+  if (projectSlugPath.endsWith('/')) projectSlugPath = projectSlugPath.slice(0, -1);
+  if (!found && !isAdmin && projectSlugPath && !projectSlugPath.includes('/')) found = await tryFileWithinRoot(base, join(base, 'project.html'));
   if (!found) throw new HttpError(404, 'Not found');
   const ext = extname(found).toLowerCase(); securityHeaders(res, { admin: isAdmin });
   let data = await readFile(found);
