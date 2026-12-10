@@ -32,8 +32,8 @@ test('contact page loads the external handler and theme bootstrap', async () => 
   assert.match(handler, /EMAIL_RE/);
   assert.match(handler, /PHONE_RE/);
   assert.match(handler, /url\.origin !== window\.location\.origin/);
-  assert.match(handler, /safeOutboundLink\(response\.data\.whatsapp_url\)/);
-  assert.match(handler, /safeOutboundLink\(response\.data\.email_url\)/);
+  assert.match(handler, /navigateOutboundLink\(savedContact\.whatsappUrl, true\)/);
+  assert.match(handler, /navigateOutboundLink\(savedContact\.emailUrl, false\)/);
 });
 
 test('admin page does not request third-party icon styles and bootstraps theme locally', async () => {
