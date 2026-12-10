@@ -34,14 +34,27 @@
     });
     return lines.join(' ').replace(/[*_\`>#]/g, '').replace(/\s+/g, ' ').trim();
   }
+  // Normalize free-text CMS categories and project metadata to the five filters on projects.html.
+  var CATEGORY_VALUES = {
+    'full-stack': 'fullstack', 'full stack': 'fullstack', fullstack: 'fullstack',
+    ai: 'ai', 'ai-powered': 'ai', 'ai powered': 'ai',
+    business: 'business', 'business-platform': 'business', 'business platform': 'business', management: 'business',
+    website: 'web', websites: 'web', web: 'web', portfolio: 'web',
+    experimental: 'experimental', ui: 'experimental'
+  };
+  function projectCategory(p) {
+    var raw = String(p.category || '').trim().toLowerCase();
+    if (CATEGORY_VALUES[raw]) return CATEGORY_VALUES[raw];
+    var hay = [p.category, p.tags, p.title].map(function (v) { return Array.isArray(v) ? v.join(' ') : String(v || ''); }).join(' ').toLowerCase();
+    if (/\bai\b|artificial intelligence|assistant|machine learning|\bllm\b|voice/.test(hay)) return 'ai';
+    if (/management|enterprise|\bcbt\b|operations|broadcast|business platform|dashboard|\bcrm\b|\berp\b/.test(hay)) return 'business';
+    if (/full[\s-]?stack|social platform|learning platform|\bsaas\b|application|next\.js|vue|node/.test(hay)) return 'fullstack';
+    if (/demo|template|experiment|calculator|prototype|small build/.test(hay)) return 'experimental';
+    return 'web';
+  }
   function makeProject(p, i, detailed) {
     var card = document.createElement('article'); card.className = 'project-card'; card.setAttribute('data-reveal', 'fade-up'); card.classList.add('revealed');
-    var rawCategory = String(p.category || '').trim().toLowerCase();
-    var category = rawCategory.replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (/business|company|corporate|commerce|shop|store|restaurant|blog/.test(category)) category = 'business';
-    else if (/portfolio|agency|personal|creative/.test(category)) category = 'portfolio';
-    else if (/javascript|\bjs\b|app|tool|ui|interface/.test(category)) category = 'ui';
-    card.dataset.category = category;
+    card.dataset.category = projectCategory(p);
     var thumb = document.createElement('div'); thumb.className = 'project-card__thumb';
     if (p.cover_url) { var img = document.createElement('img'); img.src = safeUrl(p.cover_url); img.alt = p.title || 'Project preview'; img.loading = 'lazy'; img.decoding = 'async'; img.style.cssText = 'width:100%;height:100%;object-fit:cover'; thumb.appendChild(img); }
     else { var face = document.createElement('div'); face.className = 'project-card__thumb-inner project-card__thumb-inner--' + (i % 6 + 1); face.textContent = p.title || 'PROJECT'; thumb.appendChild(face); }

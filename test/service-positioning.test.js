@@ -24,11 +24,14 @@ test('homepage uses web-development positioning and displays the admin-managed p
   assert.match(cms, /key === 'project_count'[\s\S]*?\+ '\+'/);
 });
 
-test('homepage fallback lists every admin-managed service', () => {
+test('homepage presents a concise expertise overview and links to the full services catalogue', () => {
   const home = read('public/index.html');
-  const section = home.split('<section class="services-overview')[1]?.split('</section>')[0] || '';
-  for (const name of serviceNames) assert.ok(section.includes(name), 'Missing homepage service: ' + name);
-  assert.equal((section.match(/<article class="service-card"/g) || []).length, 7);
+  const section = home.split('<section class="expertise section"')[1]?.split('</section>')[0] || '';
+  for (const name of ['Web &amp; application development', 'Full-stack project development', 'AI-assisted creative work']) {
+    assert.ok(section.includes(name), 'Missing homepage expertise: ' + name);
+  }
+  assert.equal((section.match(/<li class="expertise__item"/g) || []).length, 3);
+  assert.match(section, /href=["'](?:\/services|services\.html)["']/);
 });
 
 test('services page fallback lists the same seven services as the admin catalogue', () => {
