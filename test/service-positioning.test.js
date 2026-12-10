@@ -31,7 +31,7 @@ test('homepage presents a concise expertise overview and links to the full servi
     assert.ok(section.includes(name), 'Missing homepage expertise: ' + name);
   }
   assert.equal((section.match(/<li class="expertise__item"/g) || []).length, 3);
-  assert.match(section, /services\.html/);
+  assert.match(section, /href=["'](?:\/services|services\.html)["']/);
 });
 
 test('services page fallback lists the same seven services as the admin catalogue', () => {
