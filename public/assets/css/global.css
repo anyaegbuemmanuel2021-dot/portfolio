@@ -666,3 +666,8 @@ body > .nav__mobile {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Keyboard-accessible skip navigation, adapted from the refined homepage. */
+.skip-link { position:absolute; left:var(--space-4); top:-4rem; z-index:10000; padding:var(--space-3) var(--space-5); background:var(--color-gold); color:#080808; font-weight:700; border-radius:var(--radius-md); transition:top .2s var(--ease-smooth); }
+.skip-link:focus { top:var(--space-4); }
