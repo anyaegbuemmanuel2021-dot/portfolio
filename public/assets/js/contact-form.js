@@ -3,7 +3,6 @@ const form = document.getElementById('contactForm');
 const submitBtn = document.getElementById('submitBtn');
 const waBtn = document.getElementById('waBtn');
 const emailBtn = document.getElementById('emailBtn');
-if (!form || !submitBtn || !waBtn || !emailBtn) return;
 let savedContact = null;
 let turnstileToken = '';
 let turnstileWidget = null;
