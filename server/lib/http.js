@@ -221,13 +221,9 @@ async function serveStatic(ctx) {
     res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
     return res.end();
   }
-  const legacyHtml = /\/index\.html$/i.test(p) || /^\/(?:about|projects|services|contact|articles|resume)\.html$/i.test(p);
-  if (!isAdmin && legacyHtml && req.method === 'GET') {
-    let canonical = p.replace(/\/index\.html$/i, '').replace(/\.html$/i, '');
-    if (!canonical || canonical === '/index') canonical = '/';
-    res.writeHead(301, { Location: canonical + url.search, 'Cache-Control': 'public, max-age=86400' });
-    return res.end();
-  }
+  // Serve legacy .html URLs directly as well as their clean aliases below.
+  // This avoids an unnecessary redirect hop for mobile clients and keeps old
+  // bookmarks working; decorateHtml() still emits the clean canonical URL.
   // Keep previously shared /blog/:slug links working; /articles/:slug is canonical.
   const legacyBlogArticle = p.match(/^\/blog\/([^/]+)\/?$/);
   if (!isAdmin && legacyBlogArticle && req.method === 'GET') {
