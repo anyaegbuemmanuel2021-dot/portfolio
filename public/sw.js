@@ -12,7 +12,7 @@ self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys().catch(() => []);
     await Promise.all(keys
-      .filter(key => /^aei-pwa-v\\d+-(app|assets)$/.test(key))
+      .filter(key => /^aei-pwa-v[0-9]+-(app|assets)$/.test(key))
       .map(key => caches.delete(key).catch(() => false)));
     await self.clients.claim();
     await self.registration.unregister();
