@@ -534,7 +534,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     if ('caches' in window) {
       caches.keys()
         .then(keys => Promise.all(keys
-          .filter(key => /^aei-pwa-v\\d+-(app|assets)$/.test(key))
+          .filter(key => /^aei-pwa-v[0-9]+-(app|assets)$/.test(key))
           .map(key => caches.delete(key))))
         .catch(error => console.warn('Legacy PWA cache cleanup failed:', error));
     }
