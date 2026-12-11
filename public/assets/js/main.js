@@ -524,13 +524,23 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-/* Progressive Web App: install support and safe offline caching. */
+/* Retire legacy PWA workers and their offline page caches.
+   Public navigation is served directly by the Render application. */
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(error => {
-      console.warn('PWA service worker registration failed:', error);
-    });
-  }, { once: true });
+  const retireLegacyPwa = () => {
+    navigator.serviceWorker.getRegistrations()
+      .then(registrations => Promise.all(registrations.map(registration => registration.unregister())))
+      .catch(error => console.warn('Legacy PWA worker cleanup failed:', error));
+    if ('caches' in window) {
+      caches.keys()
+        .then(keys => Promise.all(keys
+          .filter(key => /^aei-pwa-v\\d+-(app|assets)$/.test(key))
+          .map(key => caches.delete(key))))
+        .catch(error => console.warn('Legacy PWA cache cleanup failed:', error));
+    }
+  };
+  if (document.readyState === 'complete') retireLegacyPwa();
+  else window.addEventListener('load', retireLegacyPwa, { once: true });
 }
 
 
