@@ -27,3 +27,12 @@ test('active navigation matching uses normalized URL paths', () => {
   assert.ok(js.includes('new URL(href, window.location.origin)'));
   assert.ok(js.includes("window.location.pathname.replace(/\\/+$/, '')"));
 });
+
+test('public HTML URLs are served directly while clean aliases resolve to the same files', () => {
+  const server = read('server/lib/http.js');
+  assert.doesNotMatch(server, /const legacyHtml\s*=|Location:\s*canonical\s*\+/);
+  assert.ok(server.includes("if (rel.endsWith('/')) file = join(file, 'index.html');"));
+  assert.ok(server.includes("await tryFileWithinRoot(base, file + '.html')"));
+  assert.ok(server.includes("await tryFileWithinRoot(base, join(file, 'index.html'))"));
+  assert.ok(server.includes('decorateHtml(data.toString(\'utf8\'), p)'));
+});
