@@ -167,7 +167,7 @@
             </div>
 
             <div style="display:flex;gap:var(--space-4);flex-wrap:wrap">
-              <button type="submit" id="submitBtn" class="btn btn--primary form-submit" style="flex:1;min-width:200px">
+              <button type="button" id="submitBtn" class="btn btn--primary form-submit" style="flex:1;min-width:200px">
                 <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Submit Message
               </button>
               <button type="button" id="waBtn" class="btn btn--ghost form-submit" style="flex:1;min-width:200px" disabled>
@@ -287,8 +287,7 @@
       document.head.appendChild(script);
     }).catch(() => {});
 
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
+    async function saveContact() {
       if (submitBtn.disabled) return;
       const d = getFormData();
       if (!validateForm(d)) return;
@@ -311,6 +310,20 @@
       } finally {
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Submit Message';
+      }
+    }
+    // The primary action is deliberately a button, not a native form submit:
+    // it must never navigate to a mail app or leave the contact page.
+    submitBtn.addEventListener('click', saveContact);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      saveContact();
+    });
+    // Preserve keyboard submission for visitors pressing Enter in a text input.
+    form.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target.matches('input') && !event.isComposing) {
+        event.preventDefault();
+        saveContact();
       }
     });
 
